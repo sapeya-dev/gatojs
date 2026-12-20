@@ -19,7 +19,10 @@ export type Outcome = {
 };
 
 const SAFE_WORD = /^[A-Za-z0-9_./@%+=:,-]+$/;
-const SAFE_WORD_WINDOWS = /^[A-Za-z0-9_./\\@+=:,-]+$/;
+// WHY: a bare "," builds an array in PowerShell, and PowerShell treats
+// U+2018–U+201B as single quotes, so they are doubled like "'" itself.
+const SAFE_WORD_WINDOWS = /^[A-Za-z0-9_./\\@+=:-]+$/;
+const POWERSHELL_SINGLE_QUOTES = /['\u2018\u2019\u201a\u201b]/g;
 const ADMIN_EMAIL_PLACEHOLDER = "you@example.com";
 const DATABASE_STEPS: Record<Exclude<OwnDatabase, "none">, string> = {
   configured: "Start your PostgreSQL (DATABASE_URL in .env), then:",
@@ -38,7 +41,7 @@ export function shellQuote(
     if (SAFE_WORD_WINDOWS.test(value)) {
       return value;
     }
-    return `'${value.replaceAll("'", "''")}'`;
+    return `'${value.replace(POWERSHELL_SINGLE_QUOTES, (quote) => quote + quote)}'`;
   }
   if (SAFE_WORD.test(value)) {
     return value;
