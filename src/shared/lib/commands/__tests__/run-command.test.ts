@@ -16,6 +16,7 @@ import type {
   CommandSchema,
   RegisteredCommandHook,
 } from "../define-command";
+import { EMITTED_EVENT_ID, EMITTED_OCCURRED_AT } from "@/test/event-envelope";
 
 const {
   mockGetOrgContext,
@@ -179,7 +180,7 @@ const runSpy = vi.fn<ProbeRun>();
 interface ProbeOptions {
   key?: string;
   module?: string;
-  access?: CommandAccess;
+  access?: Exclude<CommandAccess, "self">;
   input?: CommandSchema;
   permission?: string;
   deniedMessage?: string;
@@ -219,6 +220,7 @@ function memberContext(overrides: Partial<OrgContext> = {}): OrgContext {
     userId: "user-1",
     organizationId: "org-a",
     orgRole: "member",
+    memberRole: "member",
     userRole: "user",
     serviceMode: false,
     timezone: "UTC",
@@ -231,6 +233,7 @@ function serviceContext(): OrgContext {
   return memberContext({
     userId: "super-1",
     orgRole: "owner",
+    memberRole: "owner",
     userRole: "superadmin",
     serviceMode: true,
   });
@@ -1218,7 +1221,10 @@ describe("runCommand: result and events", () => {
 
     expect(received).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.invitation-canceled",
+        scope: "organization",
         organizationId: "org-a",
         actorUserId: "user-1",
         serviceMode: false,
@@ -1241,7 +1247,10 @@ describe("runCommand: result and events", () => {
 
     expect(received).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.invitation-canceled",
+        scope: "organization",
         organizationId: "org-a",
         actorUserId: "u-target",
         serviceMode: false,
@@ -1276,7 +1285,10 @@ describe("runCommand: result and events", () => {
 
     expect(received).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.invitation-canceled",
+        scope: "organization",
         organizationId: "org-a",
         actorUserId: "user-1",
         serviceMode: false,
@@ -1284,7 +1296,10 @@ describe("runCommand: result and events", () => {
         payload: { invitationId: "inv-1" },
       },
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.invitation-canceled",
+        scope: "organization",
         organizationId: "org-a",
         actorUserId: "user-1",
         serviceMode: false,
@@ -1309,7 +1324,10 @@ describe("runCommand: result and events", () => {
 
     expect(received).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.invitation-canceled",
+        scope: "organization",
         organizationId: "org-a",
         actorUserId: "super-1",
         serviceMode: true,
@@ -1397,6 +1415,16 @@ describe("runCommand: result and events", () => {
 
     expect(result).toEqual(FAILURE_RESULT);
     expect(received).toEqual([]);
+    expect(mockLogger.error).toHaveBeenCalledTimes(1);
+    const [message, details] = mockLogger.error.mock.calls[0] as [
+      string,
+      { err: Error },
+    ];
+    expect(message).toBe(FAILURE);
+    expect(details.err).toBeInstanceOf(CommandError);
+    expect(details.err.message).toBe(
+      "command probe.silent does not declare event users.invitation-canceled",
+    );
   });
 
   it("a declared emit followed by an undeclared one emits nothing", async () => {

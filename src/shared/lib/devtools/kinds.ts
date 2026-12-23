@@ -50,7 +50,7 @@ export function isTruncatedData(value: unknown): value is TruncatedData {
 export interface CommandEntryData {
   key: string;
   module: string;
-  access: "module" | "global-admin" | "session";
+  access: "module" | "global-admin" | "session" | "self";
   permission: string | null;
   input: unknown;
   confirmationPassed: boolean;
@@ -66,6 +66,7 @@ export interface CommandEntryData {
 }
 
 export interface EventEntryData {
+  id: string | null;
   name: string;
   organizationId: string | null;
   actorUserId: string | null;
@@ -73,7 +74,12 @@ export interface EventEntryData {
   impersonatedBy: string | null;
   payload: unknown;
   depth: number;
-  rejected: "unknown-event" | "invalid-payload" | "depth-exceeded" | null;
+  rejected:
+    | "unknown-event"
+    | "scope-mismatch"
+    | "invalid-payload"
+    | "depth-exceeded"
+    | null;
   subscribers: {
     id: string;
     module: string;
@@ -89,20 +95,29 @@ export interface ContextEntryData {
   userId: string | null;
   organizationId: string | null;
   orgRole: string | null;
+  memberRole: string | null;
+  roleKnown: boolean;
   userRole: string | null;
   serviceMode: boolean;
 }
 
 export interface PermissionEntryData {
   source:
-    "can" | "canAccessModule" | "requireModuleAccess" | "checkModuleAccess";
+    | "can"
+    | "canAccessModule"
+    | "requireModuleAccess"
+    | "checkModuleAccess"
+    | "requirePermission"
+    | "checkPermission";
   key: string;
   userRole: string;
   orgRole: string | null;
+  memberRole: string | null;
   allowed: boolean;
   reason:
     | "global-admin"
     | "default-roles"
+    | "role-grant"
     | "no-org-role"
     | "module-public"
     | "module-roles"
@@ -122,7 +137,7 @@ export interface QueryEntryData {
 export interface TenantScopeEntryData {
   model: string;
   operation: string;
-  outcome: "refused" | "bypass";
+  outcome: "refused" | "bypass" | "warned";
   reason: string | null;
 }
 
@@ -168,4 +183,18 @@ export interface MailEntryData {
   html: string | null;
   attachments: { filename: string; contentType: string }[];
   error: string | null;
+}
+
+export interface ServiceCallEntryData {
+  service: string;
+  method: string;
+  path: string;
+  status: number | null;
+  code: string | null;
+  problem: string | null;
+  attempts: number;
+  durationMs: number;
+  requestId: string | null;
+  organizationId: string | null;
+  actorUserId: string | null;
 }

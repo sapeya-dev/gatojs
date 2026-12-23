@@ -47,11 +47,11 @@ const manifest = () => manifestSchema.parse(readJson("gato/modules/jobs.json"));
 const rootPackage = () => packageSchema.parse(readJson("package.json"));
 
 describe.skipIf(!hasGatoManifest)("gato/modules/jobs.json", () => {
-  it("is the jobs module 0.14.0 for core >=0.74.0 with no required modules", () => {
+  it("is the jobs module 0.15.4 for core >=0.82.0 with no required modules", () => {
     expect(manifest()).toMatchObject({
       name: "jobs",
-      version: "0.14.0",
-      requiresCore: ">=0.74.0",
+      version: "0.15.4",
+      requiresCore: ">=0.82.0",
       description:
         "Background jobs and schedules on BullMQ and Redis: outbox, worker image, dashboard and admin page",
       requires: [],
@@ -74,10 +74,10 @@ describe.skipIf(!hasGatoManifest)("gato/modules/jobs.json", () => {
     expect(manifest().dependencies).toEqual({
       "@bull-board/api": "9.14.0",
       "@bull-board/express": "9.14.0",
-      bullmq: "6.7.14",
+      bullmq: "6.9.0",
       "cron-parser": "5.10.7",
       express: "5.3.0",
-      ioredis: "6.1.1",
+      ioredis: "6.2.0",
     });
   });
 
@@ -101,8 +101,8 @@ describe.skipIf(!hasGatoManifest)("gato/modules/jobs.json", () => {
   it("pins the same versions as the root package.json", () => {
     const { dependencies, devDependencies } = rootPackage();
 
-    expect(dependencies.bullmq).toBe("6.7.14");
-    expect(dependencies.ioredis).toBe("6.1.1");
+    expect(dependencies.bullmq).toBe("6.9.0");
+    expect(dependencies.ioredis).toBe("6.2.0");
     expect(dependencies.express).toBe("5.3.0");
     expect(dependencies["@bull-board/api"]).toBe("9.14.0");
     expect(dependencies["@bull-board/express"]).toBe("9.14.0");
@@ -156,7 +156,7 @@ describe.skipIf(!hasGatoManifest)("gato/modules/jobs.json", () => {
       JOBS_CONCURRENCY: "5",
       JOBS_SHUTDOWN_TIMEOUT_MS: "25000",
       JOBS_WORKER_PORT: "3100",
-      JOBS_DB_POOL_MAX: "10",
+      JOBS_DB_POOL_MAX: "20",
       JOBS_MAX_ENVELOPE_BYTES: "65536",
       JOBS_DASHBOARD_USER: "",
       JOBS_DASHBOARD_PASSWORD: "",

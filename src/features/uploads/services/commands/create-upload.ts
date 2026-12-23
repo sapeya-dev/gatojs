@@ -1,12 +1,15 @@
 import { newId } from "@/shared/lib/ids";
 import { prisma } from "@/shared/lib/prisma";
 import { auditActor, trackAudit } from "@/shared/lib/audit";
+import { emitEvent, eventOrigin } from "@/shared/lib/events";
 import { logger } from "@/shared/lib/logger";
 import {
   failure as codedFailure,
   resolveCommandResult,
 } from "@/shared/lib/commands/command-errors";
+import { runInRequestOrganization } from "@/shared/lib/tenant-scope";
 import { isModuleEnabled } from "@/shared/lib/modules/require-module-enabled";
+import type { OrgContext } from "@/shared/lib/auth/org-context";
 import {
   assertServiceModeConfirmed,
   ServiceModeConfirmationError,
@@ -65,7 +68,15 @@ export async function createUpload(
     }
     throw error;
   }
+  return runInRequestOrganization(context, () =>
+    storeUpload(context, formData),
+  );
+}
 
+async function storeUpload(
+  context: OrgContext,
+  formData: FormData,
+): Promise<CreateUploadResult> {
   const parsed = uploadFormSchema.safeParse({
     file: formData.get("file"),
     purpose: formData.get("purpose"),
@@ -108,19 +119,34 @@ export async function createUpload(
     return failure(500, "storage_failed");
   }
 
+  let announcement: Awaited<ReturnType<typeof emitEvent>>;
   try {
-    await prisma.upload.create({
-      data: {
-        id,
-        organizationId: context.organizationId,
-        uploadedById: context.userId,
-        purpose: purpose.key,
-        key,
-        fileName: parsed.data.file.name,
-        mimeType: prepared.mimeType,
-        size: prepared.bytes.length,
-        visibility: purpose.visibility === "public" ? "PUBLIC" : "ORGANIZATION",
-      },
+    announcement = await prisma.$transaction(async (tx) => {
+      await tx.upload.create({
+        data: {
+          id,
+          organizationId: context.organizationId,
+          uploadedById: context.userId,
+          purpose: purpose.key,
+          key,
+          fileName: parsed.data.file.name,
+          mimeType: prepared.mimeType,
+          size: prepared.bytes.length,
+          visibility:
+            purpose.visibility === "public" ? "PUBLIC" : "ORGANIZATION",
+        },
+      });
+      return emitEvent(
+        eventOrigin(context),
+        "uploads.created",
+        {
+          uploadId: id,
+          purpose: purpose.key,
+          mimeType: prepared.mimeType,
+          size: prepared.bytes.length,
+        },
+        { tx },
+      );
     });
   } catch (error) {
     logger.error("upload record create failed", {
@@ -146,6 +172,7 @@ export async function createUpload(
     entityId: id,
     newData: { purpose: purpose.key, key, size: prepared.bytes.length },
   });
+  await announcement.afterCommit();
 
   return {
     status: 201,

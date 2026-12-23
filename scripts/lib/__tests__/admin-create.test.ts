@@ -1,6 +1,6 @@
 import { test } from "@fast-check/vitest";
 import fc from "fast-check";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type UserRow = {
   id: string;
@@ -21,9 +21,28 @@ const { db, mockPrisma, mockAuth } = vi.hoisted(() => {
   };
   const mockPrisma = {
     user: {
-      findUnique: vi.fn(async ({ where }: { where: { email: string } }) => {
-        return db.users.find((u) => u.email === where.email) ?? null;
-      }),
+      findUnique: vi.fn(
+        async ({ where }: { where: { email?: string; id?: string } }) =>
+          db.users.find((u) => u.email === where.email || u.id === where.id) ??
+          null,
+      ),
+      updateMany: vi.fn(
+        async ({
+          where,
+          data,
+        }: {
+          where: { id: string; role?: string };
+          data: Partial<UserRow>;
+        }) => {
+          const user = db.users.find(
+            (u) =>
+              u.id === where.id &&
+              (where.role === undefined || u.role === where.role),
+          );
+          Object.assign(user ?? {}, data);
+          return { count: user ? 1 : 0 };
+        },
+      ),
       update: vi.fn(
         async ({
           where,
@@ -90,6 +109,9 @@ const { db, mockPrisma, mockAuth } = vi.hoisted(() => {
         return { ...data, id: `member-${++db.seq}` };
       }),
     },
+    session: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+    $executeRaw: vi.fn(async () => 0),
+    $queryRaw: vi.fn(async () => []),
     $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(mockPrisma)),
   };
   const mockAuth = {
@@ -148,7 +170,7 @@ const { emitted, memberAdded, transaction, steps, setupHooks } = vi.hoisted(
 );
 
 vi.mock("@/server-registry.generated", () => ({
-  gatoConfig: {},
+  gatoConfig: gatoConfigFile,
   moduleEvents: [],
   moduleSubscribers: [
     {
@@ -190,6 +212,7 @@ import {
   slugifyOrgName,
   type AdminCreateOptions,
 } from "../admin-create";
+import { EMITTED_EVENT_ID, EMITTED_OCCURRED_AT } from "@/test/event-envelope";
 
 function adminCreate(
   options: Omit<AdminCreateOptions, "interactive"> & {
@@ -850,7 +873,10 @@ describe("adminCreate: organizations.created", () => {
     expect(r).toMatchObject({ userId: "user-1", organizationId: "org-2" });
     expect(emitted.map(({ event }) => event)).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "organizations.created",
+        scope: "organization",
         organizationId: "org-2",
         actorUserId: "user-1",
         serviceMode: false,
@@ -878,7 +904,10 @@ describe("adminCreate: organizations.created", () => {
 
     expect(emitted.map(({ event }) => event)).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "organizations.created",
+        scope: "organization",
         organizationId: "org-2",
         actorUserId: "user-1",
         serviceMode: false,
@@ -903,7 +932,10 @@ describe("adminCreate: organizations.created", () => {
     expect(setupHooks.seed).not.toHaveBeenCalled();
     expect(memberAdded.map(({ event }) => event)).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "organizations.member-added",
+        scope: "organization",
         organizationId: "org-old",
         actorUserId: "user-1",
         serviceMode: false,
@@ -996,7 +1028,10 @@ describe("adminCreate: seed hooks", () => {
     expect(emitted).toEqual([]);
     expect(memberAdded.map(({ event }) => event)).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "organizations.member-added",
+        scope: "organization",
         organizationId: "org-old",
         actorUserId: "user-1",
         serviceMode: false,
@@ -1141,7 +1176,10 @@ describe("adminCreate: organizations.member-added", () => {
     });
     expect(memberAdded.map(({ event }) => event)).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "organizations.member-added",
+        scope: "organization",
         organizationId: "org-old",
         actorUserId: "user-1",
         serviceMode: false,
@@ -1176,7 +1214,10 @@ describe("adminCreate: organizations.member-added", () => {
 
     expect(memberAdded.map(({ event }) => event)).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "organizations.member-added",
+        scope: "organization",
         organizationId: "org-old",
         actorUserId: "u-b",
         serviceMode: false,
@@ -1197,7 +1238,10 @@ describe("adminCreate: organizations.member-added", () => {
     });
     expect(memberAdded.map(({ event }) => event)).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "organizations.member-added",
+        scope: "organization",
         organizationId: "org-2",
         actorUserId: "user-3",
         serviceMode: false,
@@ -1361,5 +1405,62 @@ describe("adminCreate: generated password needs a terminal", () => {
     expect(result.createdUser).toBe(false);
     expect(result.generatedPassword).toBeNull();
     expect(mockAuth.api.createUser).not.toHaveBeenCalled();
+  });
+});
+
+describe("adminCreate with passwords turned off", () => {
+  beforeEach(() => {
+    db.users.length = 0;
+    db.orgs.length = 0;
+    db.members.length = 0;
+    db.seq = 0;
+    mockAuth.api.createUser.mockClear();
+    gatoConfigFile.auth = { magicLink: true, password: { enabled: false } };
+    vi.resetModules();
+  });
+
+  afterEach(() => {
+    delete gatoConfigFile.auth;
+    vi.resetModules();
+  });
+
+  async function createBoss(interactive: boolean) {
+    const fresh = await import("../admin-create");
+    return fresh.adminCreate({
+      email: "boss@example.com",
+      interactive,
+      ...yes,
+    });
+  }
+
+  it.each([
+    ["without a terminal", false],
+    ["in a terminal", true],
+  ])(
+    "%s: creates the user with a generated password that is not handed back",
+    async (_label, interactive) => {
+      const result = await createBoss(interactive);
+
+      expect(result).toMatchObject({
+        createdUser: true,
+        createdOrganization: true,
+        generatedPassword: null,
+      });
+      expect(db.users.map((user) => user.email)).toEqual(["boss@example.com"]);
+      expect(lastCreateUserPassword()).toMatch(/^[A-Za-z0-9_-]{20}$/);
+    },
+  );
+
+  it("a failure after the user was created does not carry the password", async () => {
+    mockPrisma.$transaction.mockRejectedValueOnce(new Error("db down"));
+
+    const error = await createBoss(false).catch((cause: unknown) => cause);
+
+    expect((error as Error).message).toBe("db down");
+    expect(
+      (error as { generatedPassword?: string | null }).generatedPassword ??
+        null,
+    ).toBeNull();
+    expect(db.users).toHaveLength(1);
   });
 });

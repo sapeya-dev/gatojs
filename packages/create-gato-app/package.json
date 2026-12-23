@@ -1,7 +1,7 @@
 {
   "name": "create-gato-app",
-  "version": "0.6.10",
-  "description": "Create a GatoJS project (Next.js starter) with one command",
+  "version": "0.6.14",
+  "description": "Create a GatoJS project with one command. GatoJS is an open-source Next.js starter kit (boilerplate) for multi-tenant SaaS and internal business apps, built for development with AI coding agents such as Claude Code, Codex and Cursor.",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
@@ -26,10 +26,32 @@
   },
   "keywords": [
     "gatojs",
+    "nextjs",
+    "next.js",
+    "starter-kit",
+    "boilerplate",
+    "nextjs-starter",
+    "nextjs-boilerplate",
+    "saas-starter",
+    "multi-tenant",
+    "saas",
+    "b2b-saas",
+    "internal-tools",
+    "organizations",
+    "roles",
+    "tenant-isolation",
+    "ai-coding-agents",
+    "agentic-coding",
+    "claude-code",
+    "codex",
+    "cursor",
+    "self-hosted",
+    "prisma",
+    "postgresql",
+    "better-auth",
+    "typescript",
     "create",
     "scaffold",
-    "nextjs",
-    "starter",
     "cli"
   ],
   "engines": {
@@ -50,17 +72,17 @@
   },
   "dependencies": {
     "@clack/prompts": "^1.9.0",
-    "gato-cli": "0.37.0"
+    "gato-cli": "0.40.0"
   },
   "devDependencies": {
     "@fast-check/vitest": "^0.6.2",
     "@gatojs/eslint-config": "*",
-    "@stryker-mutator/core": "^10.1.1",
-    "@stryker-mutator/typescript-checker": "^10.1.1",
-    "@stryker-mutator/vitest-runner": "^10.1.1",
+    "@stryker-mutator/core": "^10.2.0",
+    "@stryker-mutator/typescript-checker": "^10.2.0",
+    "@stryker-mutator/vitest-runner": "^10.2.0",
     "@types/node": "^22",
     "eslint": "^9.39.5",
-    "fast-check": "^4.11.0",
+    "fast-check": "^4.11.1",
     "tsx": "^4.23.16",
     "typescript": "^5",
     "vitest": "^4.1.2"

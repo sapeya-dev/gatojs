@@ -31,6 +31,7 @@ const items = (label: string) =>
     .map((item) => item.textContent);
 
 const eventData = (overrides: Record<string, unknown> = {}) => ({
+  id: "0190a000-0000-7000-8000-000000000001",
   name: "users.invited",
   organizationId: "org-1",
   actorUserId: "user-1",
@@ -459,7 +460,8 @@ describe("events tab details", () => {
 describe("permissions tab details", () => {
   const REASONS_EN: [string, string][] = [
     ["global-admin", "Global administrator"],
-    ["default-roles", "Not in the default roles of this permission"],
+    ["default-roles", "Decided by the default roles of this permission"],
+    ["role-grant", "Granted by the member's role"],
     ["no-org-role", "The user has no role in the organization"],
     ["module-public", "The module is public"],
     ["module-roles", "Decided by the roles allowed in the module"],
@@ -473,7 +475,8 @@ describe("permissions tab details", () => {
   ];
   const REASONS_PL: [string, string][] = [
     ["global-admin", "Administrator globalny"],
-    ["default-roles", "Poza domyślnymi rolami tego uprawnienia"],
+    ["default-roles", "Decydują domyślne role tego uprawnienia"],
+    ["role-grant", "Nadane przez rolę członka"],
     ["no-org-role", "Użytkownik nie ma roli w organizacji"],
     ["module-public", "Moduł jest publiczny"],
     ["module-roles", "Decydują role dopuszczone w module"],

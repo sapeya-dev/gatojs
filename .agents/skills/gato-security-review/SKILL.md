@@ -13,14 +13,14 @@ Run `git diff --no-renames --name-only origin/<base>` (it lists both the old and
 
 Paths:
 
-- `src/shared/lib/auth/**`, `src/shared/lib/tenant-scope/**`, `src/shared/lib/mail/**`, `src/shared/lib/security-headers.ts`
+- `src/shared/lib/auth/**`, `src/shared/lib/tenant-scope/**`, `src/shared/lib/mail/**`, `src/shared/lib/external-services/**`, `src/shared/lib/outbound/**`, `src/shared/lib/security-headers.ts`
 - `src/features/{auth,organizations,users,uploads,api-keys,encryption}/**`
 - `src/app/api/**`, `next.config.ts`, `packages/env/**`, `src/env.ts`, `.env.example`
 - `prisma/schema/**`, `Dockerfile`, `docker/**`, `docker-compose*.yml`, `deploy/helm/**`, `.github/workflows/**`
 - `package.json`, `package-lock.json`
 - any changed file under `src/features/*/services/**` or `src/app/**` that mentions `organizationId`, `getOrgContext`, `withoutTenantScope` or `requireModuleAccess` (a tenant-scope change in a module not listed above must still trigger)
 
-Keywords in the diff: `"use server"`, `route.ts`, `withoutTenantScope`, `$queryRaw`, `$executeRaw`, `dangerouslySetInnerHTML`, `child_process`, `fetch(` or `new URL(` with a non-literal argument, `redirect(`, `cookies(`, `headers()`, `NEXT_PUBLIC_`, `serviceMode`, `getOrgContext`, `organizationId`.
+Keywords in the diff: `"use server"`, `route.ts`, `withoutTenantScope`, `$queryRaw`, `$executeRaw`, `dangerouslySetInnerHTML`, `child_process`, `fetch(` or `new URL(` with a non-literal argument, `redirect(`, `cookies(`, `headers()`, `NEXT_PUBLIC_`, `serviceMode`, `getOrgContext`, `organizationId`, `defineExternalService`, `callAsSystem`, `safeFetch`.
 
 A new dependency in `package.json` also runs the review.
 
@@ -52,7 +52,15 @@ When `gato-ship` already ran this review in the same run, reuse its result inste
 
 - Run `gato-code-review` sections 2 and 3 first; this step adds the items below.
 - No `withoutTenantScope` without a reason string.
-- No `$queryRaw` or `$executeRaw` on a model with `organizationId`: the guard covers the Prisma extension, not raw SQL (assumed; read `src/shared/lib/tenant-scope/tenant-scope-extension.ts` when the diff has raw queries).
+- Raw SQL (`$queryRaw`, `$executeRaw` and their `Unsafe` and `Typed` forms) is inside `withoutTenantScope` and filters by `organizationId` in the SQL. The guard refuses it in an organization scope but cannot read it, so inside the exit only a reviewer checks the filter. The one call that needs no exit is `lockForOrganization`.
+- One route handler or hand-written server action has one `runInRequestOrganization(context, fn)` around all its work. The architecture test misses a query on a branch outside it, a method of a class, and `import("./x").then(…)`: read those paths.
+- `security.requestTenantGuard` in `src/gato.config.ts` is `"error"`. With `"warn"`, a missing key or a broken `security` block the guard only logs a query for another organization: report it as `medium`.
+- Every entry in tenant-guard.project.json has a true reason.
+- `authPrisma` is used only by the better-auth setup: it skips the request rules, and a re-export from the setup is not reported.
+- What the guard cannot see:
+  - a plain foreign key from user input (`customerId`), and `orderBy` on a relation `_count`;
+  - a child table without `organizationId`: a read, change or delete by its own id or parent key passes for any organization. The query must go through the parent: `where: { id, invoice: { organizationId } }`;
+  - a relation filter without an organization (`user: { members: { some: { role } } }`): it answers yes or no about rows of other organizations. With a value from input it needs `organizationId` inside.
 - Organization ids taken from route params or request bodies instead of `getOrgContext()`.
 - Listing endpoints and exports filter by `organizationId`.
 
@@ -63,6 +71,7 @@ When `gato-ship` already ran this review in the same run, reuse its result inste
 - `APP_URL` is `https` in production.
 - `safeNextPath` is used for every redirect that takes user input.
 - Admin and superadmin rules are unchanged (`isGuardedAdminPath`).
+- Every invitation and every role change (better-auth `invite-member`/`update-member-role`, `users.invite`, `users.set-organization-role`, new commands or scripts that invite or change a role) decides with `decideRoleAssignment` (`src/shared/lib/auth/role-assignment.ts`) before the write, and none of them grants `owner` (ADR-108). Creating an organization (creator becomes `owner`), `admin:create`, and accepting an invitation (keeps the role decided at invite time) are not assignments.
 - Rate limits and cookie options match the better-auth configuration; report them as unverified unless you read the upstream source.
 
 ### 4. Service mode
@@ -103,6 +112,11 @@ When `gato-ship` already ran this review in the same run, reuse its result inste
 ### 9. Fetching URLs and files (SSRF)
 
 - Any new `fetch`, `new URL`, image or webhook target built from user input: a scheme allow-list, no private or link-local addresses after DNS resolution, no blindly followed redirects, a timeout.
+- A destination a user supplied has one accepted path: `checkOutboundUrl` when it is saved and `safeFetch` when it is called, both from `src/shared/lib/outbound/`. A plain `fetch`, `node:http` or an SDK call to such an address is a finding, also when the code checks the address itself.
+- A service URL from env has one accepted path: `defineExternalService` from `src/shared/lib/external-services/`. Server code of a module that calls its own backend with `fetch` is a finding, and so is a user-supplied URL passed to `defineExternalService`.
+- The signature of a service call does not cover the host or the environment. Each service and each environment has its own secret; the receiver checks `service` in the context and remembers `webhook-id` for at least 10 minutes.
+- `security.outbound` in `src/gato.config.ts`: `allowPrivateNetworks: true` needs a reason (an intranet), and then `allowedHosts` should name the hosts.
+- Never store, log or show the `cause` of a `SafeFetchError` (it can hold an internal address), and show users one text for `dns` and `blocked-address`.
 - The same applies to code that runs in the worker.
 
 ### 10. Headers, CSP, cookies

@@ -1,3 +1,4 @@
+import { ServiceCallError } from "@/shared/lib/external-services/service-call-error";
 import { WorkerUnavailableError } from "@/shared/lib/jobs/worker-unavailable-error";
 import { logger } from "@/shared/lib/logger";
 import { ModuleDisabledError } from "@/shared/lib/modules/module-disabled-error";
@@ -38,6 +39,7 @@ function isNextRedirect(error: unknown): boolean {
 export function handleCommandError(
   error: unknown,
   fallback: CommandFallback,
+  unexpectedErrorAttributes: Record<string, unknown> = {},
 ): OperationResult<never> {
   if (isNextRedirect(error)) {
     throw error;
@@ -51,10 +53,17 @@ export function handleCommandError(
       ? { success: false, error: error.message }
       : { success: false, code: error.code, error: error.code };
   }
+  if (error instanceof ServiceCallError) {
+    logger.info(fallbackLabel(fallback), { err: error });
+    return { success: false, code: error.code, error: error.code };
+  }
   if (error instanceof ModuleDisabledError) {
     logger.warn(fallbackLabel(fallback), { err: error });
     return fallbackResult(fallback);
   }
-  logger.error(fallbackLabel(fallback), { err: error });
+  logger.error(fallbackLabel(fallback), {
+    err: error,
+    ...unexpectedErrorAttributes,
+  });
   return fallbackResult(fallback);
 }

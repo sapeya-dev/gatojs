@@ -21,6 +21,7 @@ const {
     member: { findMany: vi.fn() },
     session: { deleteMany: vi.fn() },
     $executeRaw: vi.fn(),
+    $queryRaw: vi.fn(async () => [{ id: "locked-user" }]),
   },
   mockPrisma: {
     user: { findUnique: vi.fn(), deleteMany: vi.fn(), delete: vi.fn() },
@@ -105,6 +106,7 @@ import {
   translationCalls,
   translationState,
 } from "./users-translations-double";
+import { EMITTED_EVENT_ID, EMITTED_OCCURRED_AT } from "@/test/event-envelope";
 
 const NOW = new Date("2026-12-08T10:00:00.000Z");
 
@@ -185,7 +187,12 @@ beforeEach(() => {
   mockTx.user.count.mockResolvedValue(1);
   mockTx.member.findMany.mockReset();
   mockTx.member.findMany.mockResolvedValue([
-    { organizationId: testId("org-a") },
+    {
+      id: testId("m-a"),
+      organizationId: testId("org-a"),
+      userId: testId("u1"),
+      role: "member",
+    },
   ]);
   soleOwnerOrganizationCount.mockReset();
   soleOwnerOrganizationCount.mockResolvedValue(0);
@@ -221,8 +228,11 @@ describe("users.remove: success", () => {
 
     expect(emitted).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.removed",
-        organizationId: testId("org-1"),
+        scope: "user",
+        organizationId: null,
         actorUserId: testId("a1"),
         serviceMode: false,
         impersonatedBy: null,
@@ -669,7 +679,9 @@ describe("users.remove: access and refusals", () => {
       );
 
       expect(result).toEqual({ success: true, data: { userId: testId("u1") } });
-      expect(emitted).toEqual([expect.objectContaining({ serviceMode: true })]);
+      expect(emitted).toEqual([
+        expect.objectContaining({ organizationId: null, serviceMode: false }),
+      ]);
     });
 
     it("a confirmation for another organization is refused", async () => {

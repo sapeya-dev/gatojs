@@ -6,8 +6,10 @@ function accepts(name: keyof typeof coreEvents, payload: unknown): boolean {
 }
 
 describe("coreEvents", () => {
-  it("declares exactly the seventeen core events", () => {
+  it("declares exactly the twenty core events", () => {
     expect(Object.keys(coreEvents).sort()).toEqual([
+      "account.password-changed",
+      "account.profile-updated",
       "auth.signed-up",
       "organizations.created",
       "organizations.deleted",
@@ -23,6 +25,7 @@ describe("coreEvents", () => {
       "users.invited",
       "users.password-reset-sent",
       "users.removed",
+      "users.role-changed",
       "users.sessions-revoked",
       "users.unbanned",
     ]);
@@ -194,12 +197,22 @@ describe("coreEvents", () => {
       ).toBe(false);
     });
 
-    it("rejects a role outside owner, admin, member", () => {
+    it("accepts a stored role outside the declared roles, since the removed member may hold a removed role", () => {
       expect(
         accepts("organizations.member-removed", {
           memberId: "m1",
           userId: "u2",
           role: "superadmin",
+        }),
+      ).toBe(true);
+    });
+
+    it("rejects a non-string role", () => {
+      expect(
+        accepts("organizations.member-removed", {
+          memberId: "m1",
+          userId: "u2",
+          role: 1,
         }),
       ).toBe(false);
     });
@@ -232,13 +245,24 @@ describe("coreEvents", () => {
       ).toBe(true);
     });
 
-    it("rejects a previousRole outside the organization roles", () => {
+    it("accepts a previousRole that is not a declared role, since a stored role may have been removed", () => {
       expect(
         accepts("organizations.member-role-changed", {
           memberId: "m1",
           userId: "u2",
           previousRole: "guest",
           role: "admin",
+        }),
+      ).toBe(true);
+    });
+
+    it("rejects a role outside the declared organization roles", () => {
+      expect(
+        accepts("organizations.member-role-changed", {
+          memberId: "m1",
+          userId: "u2",
+          previousRole: "member",
+          role: "guest",
         }),
       ).toBe(false);
     });

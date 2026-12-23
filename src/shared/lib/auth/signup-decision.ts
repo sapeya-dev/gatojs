@@ -13,6 +13,8 @@ import {
 } from "@/features/organizations/services/signup-membership";
 import { idSchema } from "@/shared/lib/ids";
 import { prisma } from "@/shared/lib/prisma";
+import { withoutTenantScope } from "@/shared/lib/tenant-scope";
+import { MAGIC_LINK_VERIFY_PATH } from "./magic-link-paths";
 
 export const EMAIL_SIGNUP_PATH = "/sign-up/email";
 
@@ -21,6 +23,7 @@ export interface SignupAdmissionInput {
   user: { email: string; emailVerified: boolean };
   body: unknown;
   oauthServerContext: unknown;
+  magicLinkInvitationId?: string | null;
   publicSignup: boolean;
 }
 
@@ -45,18 +48,23 @@ function invitationHint(input: SignupAdmissionInput): string | null {
   if (input.path === EMAIL_SIGNUP_PATH) {
     return readBodyString(input.body, "invitationId")?.toLowerCase() ?? null;
   }
+  if (input.path === MAGIC_LINK_VERIFY_PATH) {
+    return input.magicLinkInvitationId ?? null;
+  }
   return serverContextHint(input.oauthServerContext);
 }
 
 function pendingInvitations(email: string): Promise<PendingInvitation[]> {
-  return prisma.invitation.findMany({
-    where: {
-      email: { equals: email, mode: "insensitive" },
-      status: "pending",
-      expiresAt: { gt: new Date() },
-    },
-    orderBy: { createdAt: "asc" },
-  });
+  return withoutTenantScope("sign-up: pending invitations of an email", () =>
+    prisma.invitation.findMany({
+      where: {
+        email: { equals: email, mode: "insensitive" },
+        status: "pending",
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { createdAt: "asc" },
+    }),
+  );
 }
 
 function localPart(email: string): string {

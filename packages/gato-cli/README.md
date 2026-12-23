@@ -1,9 +1,9 @@
 # gato-cli
 
-The command line for [GatoJS](https://github.com/webamigos/gatojs), an open-source Next.js kit: a core
-(auth, organizations, users, account, dashboard) plus modules you add and remove. `gato` assembles a
+The command line for [GatoJS](https://gatojs.com), an open-source Next.js starter kit (boilerplate) for multi-tenant SaaS and internal business apps, built for development with AI coding agents such as Claude Code, Codex and Cursor.
+A GatoJS project is a core (auth, organizations, users, account, dashboard) plus modules you add and remove. `gato` assembles a
 project from GatoJS and keeps it in shape afterwards. It is project tooling, not a client for a
-running application.
+running application. Source: [webamigos/gatojs](https://github.com/webamigos/gatojs).
 
 ```bash
 npx gato-cli@latest help      # no install
@@ -91,13 +91,14 @@ gato generate
 gato new feature <name> [--icon <lucide-name>] [--no-page]
 gato new model <feature> <Name> [--table <name>]
 gato new query <feature> <name> [--kind list|get] [--model <Name>]
-gato new command <feature> <name> [--kind create|update|delete|custom] [--model <Name>] [--permission <key>]
+gato new command <feature> <name> [--kind create|update|delete|custom] [--model <Name>] [--permission <key>] [--event <name>]
 gato new page <feature> <path> [--query <name>]
 ```
 
 - `--dry-run` prints what would be written and changes nothing; `--json` prints the report as JSON.
 - `--no-generate` skips the `gato generate` run after a kind that changes the module registry.
 - `feature` writes the module, locale files, extension points file, the `projectModules` entry and a page; `model` writes a Prisma model with `organizationId`; `query` and `command` write a guarded read and a `"use server"` command; `page` writes a route with its heading messages.
+- `command` declares and emits an event after the write, with its schema in `events.ts`: `<feature>.created` when the model is the feature's own entity, `<feature>.<model>-created` otherwise (`updated`, `deleted` by `--kind`). `--event <feature>.<name>` overrides the name; `--kind custom` gets an event only with `--event`.
 - Generators write no tests (the report lists the tests to write) and never overwrite a file: an existing file, a Gato file, a generated file or a path outside the project is refused and nothing is written.
 - It refuses inside the GatoJS repository itself.
 

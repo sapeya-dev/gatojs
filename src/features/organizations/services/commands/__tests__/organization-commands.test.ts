@@ -29,6 +29,7 @@ vi.mock("@/server-registry.generated", () => ({
 }));
 
 import { createOrganizationWithOwnerCommand } from "../organization-commands";
+import { EMITTED_EVENT_ID, EMITTED_OCCURRED_AT } from "@/test/event-envelope";
 
 beforeEach(() => {
   emitted.length = 0;
@@ -63,7 +64,10 @@ describe("createOrganizationWithOwnerCommand", () => {
 
     expect(emitted).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "organizations.created",
+        scope: "organization",
         organizationId: "org-1",
         actorUserId: "u1",
         serviceMode: false,
@@ -83,7 +87,10 @@ describe("createOrganizationWithOwnerCommand", () => {
 
     expect(emitted).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "organizations.created",
+        scope: "organization",
         organizationId: "org-2",
         actorUserId: "u7",
         serviceMode: false,

@@ -1,6 +1,6 @@
 import type {
-  EventOrigin,
   EventPayload,
+  OrganizationEventOrigin,
 } from "@/shared/lib/events/define-events";
 
 export interface ImpersonationSession {
@@ -13,12 +13,16 @@ export interface ImpersonationSession {
   expiresAt: Date;
 }
 
+export interface OrganizationImpersonationSession extends ImpersonationSession {
+  activeOrganizationId: string;
+}
+
 type ImpersonationEventName =
   "users.impersonation-started" | "users.impersonation-stopped";
 
 export type ImpersonationEmit = {
   [N in ImpersonationEventName]: {
-    origin: EventOrigin;
+    origin: OrganizationEventOrigin;
     name: N;
     payload: EventPayload<N>;
   };
@@ -28,7 +32,7 @@ function originOf(
   session: ImpersonationSession,
   organizationId: string,
   actorMembership: boolean,
-): EventOrigin {
+): OrganizationEventOrigin {
   return {
     organizationId,
     actorUserId: session.impersonatedBy,
@@ -36,6 +40,14 @@ function originOf(
   };
 }
 
+export function buildImpersonationStarted(
+  session: OrganizationImpersonationSession,
+  actorMembership: boolean,
+): ImpersonationEmit;
+export function buildImpersonationStarted(
+  session: ImpersonationSession,
+  actorMembership: boolean,
+): ImpersonationEmit | null;
 export function buildImpersonationStarted(
   session: ImpersonationSession,
   actorMembership: boolean,
@@ -55,6 +67,16 @@ export function buildImpersonationStarted(
   };
 }
 
+export function buildImpersonationStopped(
+  session: OrganizationImpersonationSession,
+  now: Date,
+  actorMembership: boolean,
+): ImpersonationEmit;
+export function buildImpersonationStopped(
+  session: ImpersonationSession,
+  now: Date,
+  actorMembership: boolean,
+): ImpersonationEmit | null;
 export function buildImpersonationStopped(
   session: ImpersonationSession,
   now: Date,

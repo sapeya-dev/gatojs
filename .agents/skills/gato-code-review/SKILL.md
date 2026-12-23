@@ -25,14 +25,32 @@ Two sub-agents run in parallel, each with fresh context: no shared conversation,
 - A `sendEmail` call's `organizationId` comes from the `getOrgContext()`/`requireModuleAccess()` context or from a job/event origin, never from request input (body, params, search params). Flag any other source.
 - A module page calls `requireModuleAccess(key)`. A hidden navigation entry does not protect the page.
 - A server action checks permissions itself, because it is a separate POST endpoint.
-- `withoutTenantScope(reason, fn)` only for a deliberate cross-organization read (e.g. a lookup by key hash before the organization is known), with a non-empty `reason` that says why. Using it to "make it pass" is a bug: a filter is missing.
-- A new query or command has an isolation test on a real database: two organizations, and a read or write with one's context doesn't touch the other's data.
+- `withoutTenantScope(reason, fn)` only for a deliberate cross-organization read (e.g. a lookup by key hash before the organization is known), with a non-empty `reason` that says why. Using it to "make it pass" is a bug: a filter is missing. Raw SQL needs it too, with an `organizationId` filter in the SQL.
+- A route handler or a hand-written server action (also one inside a page) takes the context and does all its work in one `runInRequestOrganization(context, fn)`. The architecture test sees that the wrapper is called, not that every branch is inside it: read each branch and each query before the wrapper.
+- A page that reads across organizations has its exit, even when it works without one: another component may set the scope first. A page takes the context (`requireModuleAccess` or `requirePermission`) before its first query.
+- A `before` hook or subscriber that looks up all organizations of a user has an exit. It runs in the organization of the command.
+- A new domain table has `organizationId`. A foreign key between two such tables is composite (`organizationId` and the id), because the guard does not check a plain `customerId`.
+- A new query or command has an isolation test on a real database: two organizations, and a read or write with one's context doesn't touch the other's data. It asserts the effect (the row), not only `success`: a swallowed error, for example in a subscriber, hides a refused query.
+
+A call to a backend service (`defineExternalService`, `src/shared/lib/external-services/`):
+
+- The caller comes from `getOrgContext()`, `requireModuleAccess()`, a job's `ctx` or the context of an API key, never from input. `call` refuses a caller of another organization than the running job or the request, but it compares nothing where neither has an organization: a script, a system job, and an action or route handler without `runInRequestOrganization(context, fn)` around its work. A call inside `withoutTenantScope` or `runForOrganization` needs a real reason.
+- `callAsSystem` only for a call that belongs to no organization, with a reason that says why.
+- A call from a system job passes `signal: ctx.signal`, also `call` with a `JobOrigin`. Otherwise the request goes on after the job has timed out.
+- `path` is a template with `params` (`/v1/reports/{reportId}`). It is logged as written, so an id written into it leaks to the logs.
+- No service call inside `prisma.$transaction`. When both sides change: a pending row and a job enqueued with the same `tx`.
+- `idempotencyKey` comes from the form, the row or `ctx.jobId`, never from `ctx.attempt`. A write from a job needs a key: with `null` a failed call is not repeated, but the job runs again after a timeout or a worker crash. `attempts: 1` stops only the repeat after a timeout.
+- The response schema has no slow async step: it runs after the timeout has ended.
+- Deleting an organization reaches the service: a subscriber of `organizations.deleted` enqueues a system job.
+- Tests use `fakeExternalService`, never a mock of the client, and compare two organizations. Example: `src/shared/lib/external-services/__tests__/example-module.test.ts`.
 
 ## 3. Service mode
 
 - A command on organization data has the signature `(input: unknown, confirmation?: unknown)` and, right after `getOrgContext()`/`requireModuleAccess()`, calls `assertServiceModeConfirmed(context, confirmation)` (`src/shared/lib/auth/service-mode.ts`) before the first Prisma access.
 - The UI calls the command through `useServiceModeAction().run(command, input)` (`src/shared/components/service-mode/use-service-mode-action.tsx`) and renders the `dialog`. A write through `fetch` takes the confirmation from `requestConfirmation()`. A module does not write its own dialog.
+- A hand-written action calls `assertServiceModeConfirmed` before a call to a backend service too. No test catches the wrong order; `runCommand` is right by construction.
 - A command called from the UI directly passes every test and fails in service mode. Check every command call in components.
+- Exception: a self command (`access: "self"`, ADR-101) acts on the signed-in user's own account. It has no confirmation and the UI calls it directly, not through `useServiceModeAction().run`. Check that it writes only rows of `context.userId` and no organization data, also through helpers in other files: the architecture test reads one file at a time.
 
 ## 4. Generated files and module boundaries
 
@@ -57,6 +75,7 @@ Two sub-agents run in parallel, each with fresh context: no shared conversation,
 - External input is validated with Zod, the schema lives in `contracts/`. An action returns `OperationResult<T>` and handles errors through `handleCommandError()` (`src/shared/utils/error-handling.ts`).
 - Prisma only in `services/`, never in components, `page.tsx`, `layout.tsx` or route handlers.
 - No `any`, no nested ternaries, no silent `catch {}`.
+- An event payload carries what a subscriber needs without reading the database again: the id of what changed and, for an update, the fields that changed with their previous and new values (as `organizations.timezone-changed` `{ previous, timezone }`). No `organizationId` (the envelope carries it), no secret, no free text a user typed unless the event exists to carry it. The command events test checks only that an event is declared and emitted, not what it carries.
 
 ### Standards axis, smell baseline
 

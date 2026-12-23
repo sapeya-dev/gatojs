@@ -413,6 +413,16 @@ describe("shipped module manifests", () => {
         [
           { model: "User", field: "auditLogs AuditLog[]" },
           { model: "Organization", field: "auditLogs AuditLog[]" },
+          {
+            model: "User",
+            field:
+              'accountAuditSubjectLogs AccountAuditLog[] @relation("AccountAuditSubject")',
+          },
+          {
+            model: "User",
+            field:
+              'accountAuditActorLogs AccountAuditLog[] @relation("AccountAuditActor")',
+          },
         ],
       ],
       [
@@ -443,6 +453,26 @@ describe("shipped module manifests", () => {
         [
           { model: "User", field: "uploads Upload[]" },
           { model: "Organization", field: "uploads Upload[]" },
+        ],
+      ],
+      [
+        "webhooks",
+        [
+          { model: "User", field: "createdWebhookEndpoints WebhookEndpoint[]" },
+          {
+            model: "User",
+            field: "createdWebhookDeliveries WebhookDelivery[]",
+          },
+          {
+            model: "Organization",
+            field: "webhookEndpoints WebhookEndpoint[]",
+          },
+          { model: "Organization", field: "webhookEvents WebhookEvent[]" },
+          {
+            model: "Organization",
+            field: "webhookDeliveries WebhookDelivery[]",
+          },
+          { model: "Organization", field: "webhookAttempts WebhookAttempt[]" },
         ],
       ],
     ]);

@@ -1,7 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { passwordEnabled } from "@/shared/lib/app/password-enabled";
 import { createPasswordResetUrl } from "@/shared/lib/auth/password-reset-url";
+import { auditActor, trackAudit } from "@/shared/lib/audit";
 import { defineCommand } from "@/shared/lib/commands/define-command";
 import { runCommand } from "@/shared/lib/commands/run-command";
 import { failure } from "@/shared/lib/commands/command-errors";
@@ -30,6 +32,9 @@ const sendPasswordReset = defineCommand({
   invalidInputCode,
   events: ["users.password-reset-sent"],
   run: async ({ userId }, context, emit): Promise<SendPasswordResetResult> => {
+    if (!passwordEnabled()) {
+      return failure("auth.password-sign-in-disabled");
+    }
     const resolved = await resolveAccountAction({ userId, context });
     if (!resolved.ok) {
       return failure(resolved.code);
@@ -53,6 +58,12 @@ const sendPasswordReset = defineCommand({
       return { success: true, data: { userId }, warning: "mail-failed" };
     }
     emit("users.password-reset-sent", { userId });
+    await trackAudit({
+      ...auditActor(context),
+      action: "user.password_reset_sent",
+      entityType: "user",
+      entityId: userId,
+    });
     logger.info("[USERS] account action", {
       action: "users.send-password-reset",
       actorUserId: context.userId,

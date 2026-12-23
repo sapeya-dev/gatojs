@@ -70,19 +70,20 @@ export const schedules = defineSchedules({
 
 A job:
 
-| Field               | Meaning                                                                                                                                                                                                                                                                                                                        |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| key                 | `<module>.<name>`, lower case and kebab-case (`^[a-z0-9-]+\.[a-z0-9-]+$`), the module key first. It is also the BullMQ job name and, with the prefix, the queue name.                                                                                                                                                          |
-| `scope`             | `"organization"`: the envelope carries an organization, the handler runs inside that organization's scope ([ADR-75](adrs/75-an-organization-jobs-queries-are-held-to-its-organization-by-the-tenant-scope-guard.md)). `"system"`: no organization; dispatchers and maintenance.                                                |
-| `payload`           | A `z.object()` in strip mode. It may not declare `organizationId`, `actorUserId`, `serviceMode` or `cause` (they live in the envelope), and no key matching `password`, `secret`, `token`, `apikey`, `api_key`, `authorization`, `cookie` or `session`. No `.strict()`, `.loose()`, `.catchall()` or `.transform()` around it. |
-| `run(payload, ctx)` | The handler. It returns nothing or a small JSON value (BullMQ keeps it as the return value).                                                                                                                                                                                                                                   |
-| `attempts`          | Default 3. Use `1` for anything that sends mail or calls a non-idempotent external API.                                                                                                                                                                                                                                        |
-| `backoff`           | Default `{ type: "exponential", delayMs: 5000 }`; `type` is `"exponential"` or `"fixed"`.                                                                                                                                                                                                                                      |
-| `concurrency`       | Per worker process. Default `JOBS_CONCURRENCY`.                                                                                                                                                                                                                                                                                |
-| `globalConcurrency` | Across every worker replica. `1` for maintenance that must not overlap.                                                                                                                                                                                                                                                        |
-| `lockDurationMs`    | Default 30 000, minimum 5 000. Raise it for CPU-bound handlers.                                                                                                                                                                                                                                                                |
-| `timeoutMs`         | Optional. `ctx.signal` aborts after it and the attempt fails with a `JobTimeoutError` (retried). The work is abandoned, not killed: pass `ctx.signal` on to what you call.                                                                                                                                                     |
-| `retain`            | Default: completed jobs kept 24 h or 1000, failed jobs 7 days or 5000 (`{ completed: { ageSeconds, count }, failed: { ageSeconds, count } }`).                                                                                                                                                                                 |
+| Field               | Meaning                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| key                 | `<module>.<name>`, lower case and kebab-case (`^[a-z0-9-]+\.[a-z0-9-]+$`), the module key first. It is also the BullMQ job name and, with the prefix, the queue name.                                                                                                                                                                                                                                    |
+| `scope`             | `"organization"`: the envelope carries an organization, the handler runs inside that organization's scope ([ADR-75](adrs/75-an-organization-jobs-queries-are-held-to-its-organization-by-the-tenant-scope-guard.md)). `"system"`: no organization; dispatchers and maintenance.                                                                                                                          |
+| `payload`           | A `z.object()` in strip mode. It may not declare `organizationId`, `actorUserId`, `serviceMode` or `cause` (they live in the envelope), and no key matching `password`, `secret`, `token`, `apikey`, `api_key`, `authorization`, `cookie` or `session`. No `.strict()`, `.loose()`, `.catchall()` or `.transform()` around it.                                                                           |
+| `run(payload, ctx)` | The handler. It returns nothing or a small JSON value (BullMQ keeps it as the return value).                                                                                                                                                                                                                                                                                                             |
+| `attempts`          | Default 3. Use `1` for anything that sends mail or calls a non-idempotent external API.                                                                                                                                                                                                                                                                                                                  |
+| `backoff`           | Default `{ type: "exponential", delayMs: 5000 }`; `type` is `"exponential"` or `"fixed"`.                                                                                                                                                                                                                                                                                                                |
+| `concurrency`       | Per worker process. Default `JOBS_CONCURRENCY`.                                                                                                                                                                                                                                                                                                                                                          |
+| `dbConnections`     | How many Postgres connections the job's slots hold at the same moment: a whole number from 1 to `concurrency`. Declare it for a job that mostly waits for something else, such as an HTTP call outside a transaction. The worker then keeps the job's `concurrency` and counts only this number against `JOBS_DB_POOL_MAX`; the other jobs share the rest. Too low a value makes jobs wait for the pool. |
+| `globalConcurrency` | Across every worker replica. `1` for maintenance that must not overlap.                                                                                                                                                                                                                                                                                                                                  |
+| `lockDurationMs`    | Default 30 000, minimum 5 000. Raise it for CPU-bound handlers.                                                                                                                                                                                                                                                                                                                                          |
+| `timeoutMs`         | Optional. `ctx.signal` aborts after it and the attempt fails with a `JobTimeoutError` (retried). The work is abandoned, not killed: pass `ctx.signal` on to what you call.                                                                                                                                                                                                                               |
+| `retain`            | Default: completed jobs kept 24 h or 1000, failed jobs 7 days or 5000 (`{ completed: { ageSeconds, count }, failed: { ageSeconds, count } }`).                                                                                                                                                                                                                                                           |
 
 Never put a secret or personal data in a payload: Redis and the outbox are not encrypted at rest and keep jobs for days.
 Pass ids and load the data in the handler; render mail in the job from ids, with an explicit locale (the request's
@@ -97,7 +98,7 @@ locale is not available).
 | `organizationId`                                | A `string` for organization jobs (typed), `undefined` for system jobs. Always from the envelope.                                 |
 | `actorUserId`, `serviceMode`                    | From the origin. Pass them to `trackAudit` so rows written by the job carry them.                                                |
 | `timezone`                                      | For an organization job the organization's effective timezone; for a system job the schedule's resolved zone or the app default. |
-| `enqueuedAt`, `jobId`, `attempt`, `maxAttempts` | For logs and idempotency keys.                                                                                                   |
+| `enqueuedAt`, `jobId`, `attempt`, `maxAttempts` | For logs. `jobId` is the same on every attempt, so it is also the idempotency key.                                               |
 | `signal`                                        | An `AbortSignal`, aborted on `timeoutMs` and on a forced shutdown.                                                               |
 | `log`                                           | The GatoJS logger.                                                                                                               |
 | `progress(stage)`                               | Records a stage name on the job; a Redis error here is logged and never fails the job.                                           |
@@ -196,8 +197,10 @@ await prisma.$transaction(async (tx) => {
   `jobs` module `enqueueJob` throws `JobsUnavailableError`: a module that must work without it checks
   `isModuleEnabled("jobs")` and does the work inline.
 - **Result.** `{ outboxId, duplicate }`.
-- A `system` job cannot be enqueued from inside an organization scope (a request with an active organization, or an
-  organization job): it throws `JobOptionsError`. Fan out through an event subscriber or a dispatcher job.
+- A `system` job can be enqueued from a request, also when the user has an active organization. It cannot be enqueued from
+  inside an `organization` job: that throws `JobOptionsError`. The same limit applies to a user event emitted inside an
+  organization job, because its queued subscribers name `system` jobs: with `tx` the emit rejects and the write rolls
+  back, without `tx` the job is lost and the error is logged.
 
 ### Fan-out to organizations
 
@@ -227,14 +230,16 @@ shutdown can run a handler twice. Write handlers so a second run is harmless:
    (`updateMany({ where: { id, status: "PENDING" }, data: { status: "RUNNING" } })`, then act only when `count` is 1).
 2. A side effect outside the database (mail, an external API) must run once: use `attempts: 1`, or record "sent" before
    or atomically with sending, and check it first.
-3. Use `ctx.jobId` and `ctx.attempt` as idempotency keys toward external APIs.
+3. Use `ctx.jobId` as the idempotency key toward an external API. It is the same on every attempt of a job, also after a
+   retry from `/admin/jobs`. Add a step name when one job makes several calls (`${ctx.jobId}:charge`). Never add
+   `ctx.attempt`: it changes on every retry, so the API would treat the retry as a new request.
 4. `jobKey` means "this exact unit of work": a second enqueue with the same key in the same organization is a no-op
    (`duplicate: true`). Keys are hashed with the organization and the job name, so they never collide across
    organizations. It deduplicates for as long as the outbox row exists (7 days after dispatch) and for BullMQ's retention
    after that.
 
-**There is no ordering guarantee between jobs.** Rows are relayed in creation order and each queue is FIFO, but
-concurrency, retries, several worker replicas and one queue per job all reorder them. If step B must follow step A,
+**There is no ordering guarantee between jobs.** Rows of one job are relayed in creation order and each queue is
+FIFO, but concurrency, retries, several worker replicas and one queue per job all reorder them. If step B must follow step A,
 enqueue B from A's handler (`ctx.enqueue`), or make B detect that A has not happened and retry.
 
 ### Coalescing
@@ -276,14 +281,35 @@ export const subscribers = defineSubscribers({
 });
 ```
 
-- After the operation succeeded, the bus calls `enqueueJob(jobOrigin(event), job, payload(event), { jobKey })`: an outbox
-  insert, one subscriber at a time in registry order. An insert error is logged like any subscriber failure and never
-  rethrown, so the operation is unaffected. The insert happens after the operation's transaction: a crash between the
-  two loses it. A command that needs atomicity enqueues the job itself with `tx`.
-- The job must be an `organization` job, and the subscriber's module must `require` `jobs` in its manifest (the registry
-  check fails otherwise). The job runs with the event's organization, actor and service-mode flag.
+- For each queued subscriber the bus calls `enqueueJob(jobOrigin(event), job, payload(event), { jobKey })`: an outbox
+  insert, one subscriber at a time in registry order.
+- **Pass `tx` to `emit`** in a command that writes in a transaction, instead of enqueueing the job by hand:
+
+  ```ts
+  await prisma.$transaction(async (tx) => {
+    await tx.upload.deleteMany({
+      where: { id, organizationId: context.organizationId },
+    });
+    await emit("uploads.deleted", { uploadId: id }, { tx });
+  });
+  ```
+
+  The insert then commits or rolls back with the write, and an insert error rejects `emit`, so the write rolls back too.
+  Let that error propagate or return `success: false`. Plain subscribers still run after the command succeeded. Outside
+  a command, call `emitEvent(origin, name, payload, { tx })` and then the returned `afterCommit()` once the transaction
+  resolved.
+
+- Without `tx` the insert happens after the operation succeeded: a crash between the two loses it, and an insert error is
+  logged like any subscriber failure and never rethrown. Events emitted at the better-auth edge (sign-up, membership,
+  invitations, impersonation, profile and password changes) have no `tx` to pass and keep this gap
+  ([ADR-61](adrs/61-domain-events-run-subscribers-after-success.md), "Amendment: transactional emit").
+- For an organization event the job must be an `organization` job; it runs with the event's organization, actor and
+  service-mode flag. For a user event (`event.organizationId` is `null`, for example `account.profile-updated` or
+  `users.banned`) the job must be a `system` job; it runs without an organization. The subscriber's module must `require`
+  `jobs` in its manifest. The registry check fails otherwise.
 - `jobKey` defaults to a hash of the event name, the subscriber id and the payload, so the same event delivered twice
-  enqueues once. Give `jobKey: (event) => string` to choose your own.
+  enqueues once. For a user event the hash uses an id made per emit instead of the payload, so two identical changes
+  enqueue two jobs. Give `jobKey: (event) => string` to choose your own.
 - A queued subscriber of `organizations.deleted` is rejected: its outbox row would reference the deleted organization.
 
 ## Reacting to a failed job
@@ -393,9 +419,10 @@ expect(runs).toEqual([
   function with an explicit organization, and let the query call it.
 - **A command that needs a session.** A job that reaches one fails with the stub's message instead of the command's generic
   failure text.
-- **Raw SQL.** The tenant-scope guard does not see `$queryRaw` and `$executeRaw`, so inside an organization job nothing
-  holds a raw query to the organization. Use Prisma models; a raw query belongs in a system job and in the code that
-  owns the table.
+- **Raw SQL.** The tenant-scope guard cannot check which organization a raw query touches, so an organization job that
+  runs one fails with `TenantScopeError`. Use Prisma models; a raw query belongs in a system job and in the code that
+  owns the table. The one exception is an advisory lock: `lockForOrganization(tx, ctx.organizationId, "<x>.<name>")` from
+  `src/shared/lib/tenant-scope/` holds the lock until the transaction ends.
 - **Another organization's data.** An organization job's queries must filter by its own organization, as a plain string,
   `{ equals: id }` or `{ in: [id] }`; anything else throws `TenantScopeError`, and `withoutTenantScope` is refused inside
   the scope.

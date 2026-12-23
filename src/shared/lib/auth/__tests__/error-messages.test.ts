@@ -47,6 +47,7 @@ const EXPECTED: ReadonlyArray<readonly [string, string]> = [
   ["IMPERSONATION_BLOCKED", "core.errors.impersonation-blocked"],
   ["BANNED_USER", "auth.error-suspended"],
   ["INVALID_ORGANIZATION_ROLE", "core.auth-errors.invalid-role"],
+  ["ROLE_NOT_ASSIGNABLE", "core.auth-errors.role-not-assignable"],
   ["USER_ALREADY_EXISTS", "core.auth-errors.user-already-exists"],
   [
     "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL",
@@ -57,8 +58,10 @@ const EXPECTED: ReadonlyArray<readonly [string, string]> = [
   ["INVALID_EMAIL", "auth.error-invalid-email"],
   ["SIGNUP_FIELD_INVALID", "auth.error-signup-field-invalid"],
   ["SIGNUP_CONSENT_OUTDATED", "auth.error-consent-outdated"],
+  ["PASSWORD_SIGN_IN_DISABLED", "auth.error-password-sign-in-disabled"],
   ["INVALID_NAME", "core.auth-errors.invalid-name"],
   ["INVALID_IMAGE", "core.auth-errors.invalid-image"],
+  ["ACCOUNT_PAGE_ONLY", "core.auth-errors.account-page-only"],
   [
     "ORGANIZATION_ALREADY_EXISTS",
     "core.auth-errors.organization-already-exists",

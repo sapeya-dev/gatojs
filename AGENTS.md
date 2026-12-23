@@ -31,7 +31,8 @@ Task → where to look. Documentation pages live under https://docs.gatojs.com; 
 | Cross-organization read | `withoutTenantScope(reason, fn)` from `src/shared/lib/tenant-scope/`, only with a reason; https://docs.gatojs.com/concepts/organizations |
 | Service mode | `src/shared/lib/auth/service-mode.ts`, `src/shared/components/service-mode/use-service-mode-action.tsx`; https://docs.gatojs.com/concepts/superadmin-and-service-mode |
 | Auth and roles | `src/shared/lib/auth/`; https://docs.gatojs.com/concepts/auth-and-roles |
-| Auth customization (slots, sign-up fields, social providers, auth settings) | `auth` in `src/gato.config.ts` (password, session, `emailVerification`, `socialProviders`; secrets in env `AUTH_<ID>_CLIENT_ID`/`_SECRET`); `src/features/<x>/signup.ts` (`defineSignupFields`) and `signup.server.ts` (`defineSignupHandler`); slots and form handles: skill `gato-extend` |
+| Custom organization roles and permissions | `organizationRoles` in `src/gato.config.ts`; `src/shared/lib/auth/role-catalog.ts`, `role-assignment.ts`, `require-permission.ts`; skill `gato-extend`; ADR-108 |
+| Auth customization (slots, sign-up fields, social providers, auth settings) | `auth` in `src/gato.config.ts` (password, `password.enabled`, `magicLink`, session, `emailVerification`, `socialProviders`; secrets in env `AUTH_<ID>_CLIENT_ID`/`_SECRET`); `src/features/<x>/signup.ts` (`defineSignupFields`) and `signup.server.ts` (`defineSignupHandler`); slots and form handles: skill `gato-extend` |
 | Prisma migration | `prisma/schema/`; https://docs.gatojs.com/guides/database-and-migrations |
 | Environment variable | `packages/env/` (`@gatojs/env`: core schema, `httpUrl()`, `blankAsUndefined()`, `allOrNone`, `requiredForProvider`; `TARGET_ENV` in `packages/env/src/target-env.ts`: where the app runs, unset derives from `NODE_ENV`, production and staging rules key on it), `src/env.ts` (`import { env } from "@/env"`), `src/features/<x>/env.ts`, `.env.example`; https://docs.gatojs.com/configuration/environment-variables |
 | i18n | `src/app/messages/`, `src/features/<x>/i18n/`; project locales: `gato locales` (`locales`, `defaultLocale` in `.gato/state.json`); command errors are codes (`failure(code)`, `codedError(code)`) with `errors` messages, never literals; https://docs.gatojs.com/guides/i18n |
@@ -40,9 +41,11 @@ Task → where to look. Documentation pages live under https://docs.gatojs.com; 
 | API keys (`api-keys` module) | https://docs.gatojs.com/modules/api-keys |
 | Audit log | `trackAudit` in `src/shared/lib/audit.ts`; `audit-logs` module: https://docs.gatojs.com/modules/audit-logs |
 | Background jobs, schedules, queued subscribers, the worker, `/admin/jobs` (`jobs` module) | `jobs.ts` in `src/features/<x>/` (`defineJobs`, `defineSchedules`) and `enqueueJob` from `src/shared/lib/jobs/`; skill `gato-extend`; https://docs.gatojs.com/modules/jobs. **Subscribers, audit sinks and command hooks must not use Next or React: they also run in the worker** (the worker build and an architecture test name the offending file); a job has no session, so no `getOrgContext()` in a handler |
+| Outbound webhooks (`webhooks` module), calling an address a user supplied | module code in src/features/webhooks/; core: `src/shared/lib/outbound/` (`safeFetch`, never `fetch`), `src/shared/lib/signing/`; publish an event: skill `gato-extend`; https://docs.gatojs.com/modules/webhooks |
+| Call an external backend service | `src/shared/lib/external-services/` (`defineExternalService`, tests: `fakeExternalService`); https://docs.gatojs.com/guides/external-backend |
 | Dates and timezone | `src/shared/lib/timezone/` (`formatDateTime`, `resolveTimezone`); `context.timezone` from `getOrgContext()`, `ctx.timezone` in a job; show and compute dates in the organization's timezone, never the server's |
 | See what a request did (commands, events, SQL, tenant-scope refusals) | the dev console, development only (`src/features/devtools/`, `GATO_DEVTOOLS=false` turns it off); a module tab: skill `gato-extend` (`devtools.ts`, `defineDevtoolsTab`) |
-| Project settings (name, metadata, home path, headers, next.config, font, user menu) | `src/gato.config.ts` (`app`, `security.csp` with origins per directive), `src/gato.proxy.ts` (`defineProxyHooks` before/after), `src/gato.next.ts`, `src/gato.fonts.ts`; skill `gato-extend`; ADR-100 |
+| Project settings (name, metadata, home path, headers, next.config, font, user menu) | `src/gato.config.ts` (`app`, `security.csp` with origins per directive, `security.outbound`: `allowedHosts`, `allowPrivateNetworks` for user-supplied addresses), `src/gato.proxy.ts` (`defineProxyHooks` before/after), `src/gato.next.ts`, `src/gato.fonts.ts`; skill `gato-extend`; ADR-100 |
 | Generated files, `gato` CLI | `npm run gato -- generate`; https://docs.gatojs.com/concepts/module-registry, https://docs.gatojs.com/cli/overview |
 | Dependency upgrade | skill `gato-upgrade-dependency` |
 | Spec or plan for a feature | skills `gato-spec` (`.agents/skills/gato-spec/SKILL.md`), `gato-plan` (`.agents/skills/gato-plan/SKILL.md`); documents go to docs/specs/ and docs/plans/ in the project |
@@ -100,15 +103,23 @@ npx prisma migrate dev --name <name>     # new migration
 - **Queries on domain data always go through `getOrgContext()` and an `organizationId` filter.**
   `getOrgContext()` (`src/shared/lib/auth/org-context.ts`) returns `{ userId, organizationId, orgRole, userRole, serviceMode }`
   from the session and throws `NoOrganizationError` when the user has no active organization. Prisma does not filter
-  automatically: every domain query filters by `organizationId` explicitly. A runtime guard
-  (`src/shared/lib/tenant-scope/`) throws `TenantScopeError` on a query without an organization filter on a model
-  with `organizationId` (except `Member`/`Invitation`); a deliberate cross-organization read goes only through
-  `withoutTenantScope(reason, fn)`.
+  automatically: every domain query filters explicitly, or a runtime guard (`src/shared/lib/tenant-scope/`) throws
+  `TenantScopeError`. In a request's organization scope it also refuses another organization's id, also in nested reads
+  and writes and on `Member`/`Invitation`, and raw SQL (ADR-110). `runCommand` and `getOrgContext()` in a page set the scope.
+- **A route handler or hand-written server action (also one inside a page) sets the scope itself:** take the context
+  (`getOrgContext()`, `checkPermission(key)`, `null` = denied, or `context` of `authenticateApiKey()`), confirm service mode for a write, then do all the work
+  in one `runInRequestOrganization(context, async () => …)` from `@/shared/lib/tenant-scope`. A test finds a missing
+  wrapper, not a query on a branch outside it.
+- A deliberate cross-organization read and raw SQL go only in `withoutTenantScope(reason, fn)`; filter the SQL by
+  `organizationId` yourself. An organization job has no such exit.
+- `security.requestTenantGuard` in `src/gato.config.ts`: `"error"` refuses, `"warn"` (or no key) only logs the scope's rules.
 - Module pages are protected by `requireModuleAccess(key)` (`src/shared/lib/auth/require-module-access.ts`), which reads
   the module registry. Hiding a navigation entry is not protection.
 - A module's route handler or server action that doesn't call `requireModuleAccess` starts with `isModuleEnabled(key)`
   (route: `404`) or `requireModuleEnabled(key)` (`src/shared/lib/modules/require-module-enabled.ts`); a test checks it.
 - Every server action checks permissions itself (an action is a POST endpoint; it does not go through the page layout).
+- Self commands (`access: "self"`) act on the signed-in user's own account, are not organization data and have no
+  service-mode confirmation; the UI calls them directly, not through `useServiceModeAction().run`.
 - **Commands on organization data confirm service mode.** The contract:
   - signature `(input: unknown, confirmation?: unknown)`;
   - right after `getOrgContext()` or `requireModuleAccess()`, call
@@ -198,10 +209,13 @@ src/app/[locale]/(auth|app)
 - A superadmin can enter any organization, always one at a time (no aggregate views). Without a membership,
   `getOrgContext()` returns `orgRole: "owner"` and `serviceMode: true` (service mode): the layout shows a service mode
   banner with the organization name, and every data change needs confirmation in a dialog (contract in "Data and organizations").
+- Custom organization roles: `organizationRoles` in `src/gato.config.ts` (a `member` or `admin` base plus permission grants).
+  Pages check with `requirePermission(key)`, actions with `checkPermission(key)` or `can()`; never compare `memberRole`
+  strings. Every invitation and role change goes through `decideRoleAssignment` (`src/shared/lib/auth/role-assignment.ts`); nothing invites as or changes a role to `owner`.
 - Sign-up goes through a server-side gate: with `AUTH_PUBLIC_SIGNUP=false` only with a valid `invitationId`.
 - A password reset signs the user out of every session (`revokeSessionsOnPasswordReset: true`); keep it on.
 - `MULTI_ORG=false`: one organization (the oldest); `MULTI_ORG=true`: every sign-up creates its own
-  organization, and `OrgSwitcher` is visible.
+  organization, and `OrgSwitcher` is visible in the sidebar.
 - First admin: `npm run admin:create -- --email <email>` (without `--password` the password is generated and printed once, only to a terminal; without one pass `--password` or `ADMIN_PASSWORD`).
   `--role superadmin` creates a service account (default `admin`); the script never lowers an existing account's role.
 
@@ -263,6 +277,10 @@ src/app/[locale]/(auth|app)
     shadowing a parameter name;
   - aliases other than a module-level `const x = <identifier>` (destructuring, a `let` assigned later,
     a parameter) and Prisma re-exported through a module other than `@/shared/lib/prisma`.
+  - a `checkPermission` call whose result is ignored counts as a guard; nothing checks that a `null` stops the action.
+- The architecture test `src/__tests__/command-events-guard.test.ts` requires every `defineCommand` that writes through
+  Prisma to declare and emit an event; exceptions go to `COMMANDS_WITHOUT_EVENTS` (GatoJS, a human approves) or
+  `command-events.project.json` (project), each with a reason.
 
 ### Tests that try to break the code
 

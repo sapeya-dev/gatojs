@@ -29,22 +29,48 @@ import {
 import { ORG_ROLES } from "@/shared/lib/auth/roles";
 import { useServiceModeAction } from "@/shared/components/service-mode/use-service-mode-action";
 import { overridable } from "@/shared/lib/modules/overridable";
+import { useRoleLabel } from "@/features/organizations/components/use-role-label";
+import { defaultInviteRole } from "@/features/organizations/components/role-label";
 import { inviteUserCommand } from "../services/commands/invite-user-command";
 import {
-  inviteUserSchema,
-  type InviteUserValues,
-} from "../contracts/user-account.schemas";
+  inviteUserFormSchema,
+  type InviteUserFormValues,
+} from "../contracts/invite-user-form.schemas";
 
-type InviteUserFormValues = z.input<typeof inviteUserSchema>;
+type InviteUserFormInput = z.input<typeof inviteUserFormSchema>;
 
-export type InviteUserDialogProps = Record<never, never>;
+export interface InviteUserDialogProps {
+  passwordEnabled?: boolean;
+  roles?: string[];
+}
 
-export function InviteUserDialogBase() {
+const DEFAULT_ROLES: string[] = [ORG_ROLES.ADMIN, ORG_ROLES.MEMBER];
+
+const PASSWORDS_ON_KEYS = {
+  description: "dialog-invite-description",
+  note: "password-reset-note",
+  invited: "toast-invited",
+  mailFailed: "toast-invite-mail-failed",
+} as const;
+
+const PASSWORDS_OFF_KEYS = {
+  description: "dialog-invite-description-passwords-off",
+  note: "password-reset-note-passwords-off",
+  invited: "toast-invited-passwords-off",
+  mailFailed: "toast-invite-mail-failed-passwords-off",
+} as const;
+
+export function InviteUserDialogBase({
+  passwordEnabled = true,
+  roles = DEFAULT_ROLES,
+}: InviteUserDialogProps) {
+  const textKeys = passwordEnabled ? PASSWORDS_ON_KEYS : PASSWORDS_OFF_KEYS;
   const router = useRouter();
   const t = useTranslations("users");
   const tc = useTranslations("common");
   const [open, setOpen] = useState(false);
   const serviceModeAction = useServiceModeAction();
+  const labelOf = useRoleLabel();
 
   const {
     register,
@@ -52,9 +78,9 @@ export function InviteUserDialogBase() {
     control,
     reset,
     formState: { errors, isSubmitting },
-  } = useForm<InviteUserFormValues, unknown, InviteUserValues>({
-    resolver: zodResolver(inviteUserSchema),
-    defaultValues: { name: "", email: "", role: ORG_ROLES.MEMBER },
+  } = useForm<InviteUserFormInput, unknown, InviteUserFormValues>({
+    resolver: zodResolver(inviteUserFormSchema),
+    defaultValues: { name: "", email: "", role: defaultInviteRole(roles) },
   });
 
   function handleOpenChange(next: boolean) {
@@ -64,16 +90,16 @@ export function InviteUserDialogBase() {
     setOpen(next);
   }
 
-  async function onSubmit(values: InviteUserValues) {
+  async function onSubmit(values: InviteUserFormValues) {
     const result = await serviceModeAction.run(inviteUserCommand, values);
     if (result === null) {
       return;
     }
     if (result.success) {
       if (result.warning === "mail-failed") {
-        toast.warning(t("toast-invite-mail-failed"));
+        toast.warning(t(textKeys.mailFailed));
       } else {
-        toast.success(t("toast-invited"));
+        toast.success(t(textKeys.invited));
       }
       handleOpenChange(false);
       router.refresh();
@@ -85,7 +111,7 @@ export function InviteUserDialogBase() {
   return (
     <>
       <Button onClick={() => setOpen(true)}>
-        <Plus className="mr-2 h-4 w-4" />
+        <Plus aria-hidden="true" />
         {t("invite-user")}
       </Button>
 
@@ -94,9 +120,7 @@ export function InviteUserDialogBase() {
           <form onSubmit={handleSubmit(onSubmit)}>
             <DialogHeader>
               <DialogTitle>{t("dialog-invite-title")}</DialogTitle>
-              <DialogDescription>
-                {t("dialog-invite-description")}
-              </DialogDescription>
+              <DialogDescription>{t(textKeys.description)}</DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4 py-4">
@@ -147,25 +171,20 @@ export function InviteUserDialogBase() {
                       <SelectTrigger id="invite-user-role" className="w-full">
                         <SelectValue>
                           {(value: string | undefined) =>
-                            value === ORG_ROLES.ADMIN
-                              ? t("org-role-admin")
-                              : t("org-role-member")
+                            labelOf(value ?? defaultInviteRole(roles))
                           }
                         </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem
-                          value={ORG_ROLES.MEMBER}
-                          label={t("org-role-member")}
-                        >
-                          {t("org-role-member")}
-                        </SelectItem>
-                        <SelectItem
-                          value={ORG_ROLES.ADMIN}
-                          label={t("org-role-admin")}
-                        >
-                          {t("org-role-admin")}
-                        </SelectItem>
+                        {roles.map((role) => (
+                          <SelectItem
+                            key={role}
+                            value={role}
+                            label={labelOf(role)}
+                          >
+                            {labelOf(role)}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   )}
@@ -173,7 +192,7 @@ export function InviteUserDialogBase() {
               </FormField>
 
               <p className="text-xs text-muted-foreground">
-                {t("password-reset-note")}
+                {t(textKeys.note)}
               </p>
             </div>
 

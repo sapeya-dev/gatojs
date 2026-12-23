@@ -548,6 +548,8 @@ const TS_HEADER = [
   "  module: string;",
   "  stability: ExtensionPointStability;",
   "  description: string;",
+  "  webhook?: true;",
+  "  webhookDeprecated?: string;",
   "}",
   "",
   "export const extensionPoints = {",
@@ -870,7 +872,7 @@ describe("renderExtensionPointsMarkdown", () => {
         "",
         "## Permissions",
         "",
-        "Check with `can(context, key)`; change default roles under `modules.<module>.permissions`.",
+        "Check with `can(context, key)` or `requirePermission(key)`; change default roles under `modules.<module>.permissions`; add organization roles under `organizationRoles`.",
         "",
         "_None._",
         "",
@@ -1002,7 +1004,7 @@ describe("renderExtensionPointsMarkdown", () => {
         "",
         "## Permissions",
         "",
-        "Check with `can(context, key)`; change default roles under `modules.<module>.permissions`.",
+        "Check with `can(context, key)` or `requirePermission(key)`; change default roles under `modules.<module>.permissions`; add organization roles under `organizationRoles`.",
         "",
         ...TABLE_HEAD,
         "| `uploads.delete-others` | uploads | stable | Delete files of others |",
@@ -1082,7 +1084,7 @@ describe("renderExtensionPointsMarkdown", () => {
     expect(rowAfter("## Component handles")).toBe(
       "| `m.component` | m | stable | d |",
     );
-    expect(rowAfter("## Events")).toBe("| `m.event` | m | stable | d |");
+    expect(rowAfter("## Events")).toBe("| `m.event` | m | stable | d |  |");
     expect(rowAfter("## Commands")).toBe("| `m.command` | m | stable | d |");
     expect(rowAfter("## Better-auth paths")).toBe("| `/p` | m | stable | d |");
     expect(rowAfter("## Permissions")).toBe(

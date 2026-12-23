@@ -364,7 +364,7 @@ describe("AuditLogView: kolumna daty", () => {
 
 describe("AuditLogView: pola dat od i do", () => {
   beforeAll(() => {
-    vi.stubEnv("TZ", "Europe/Warsaw");
+    vi.stubEnv("TZ", "America/Los_Angeles");
   });
 
   afterAll(() => {
@@ -377,8 +377,8 @@ describe("AuditLogView: pola dat od i do", () => {
     render(
       filterTree({
         ...FILTERS,
-        from: new Date(2026, 9, 29, 0, 0, 0, 0),
-        to: new Date(2026, 9, 30, 23, 59, 59, 999),
+        from: "2026-10-29",
+        to: "2026-10-30",
       }),
     );
 
@@ -393,5 +393,68 @@ describe("AuditLogView: pola dat od i do", () => {
 
     expect(screen.getByLabelText("Od")).toHaveValue("");
     expect(screen.getByLabelText("Do")).toHaveValue("");
+  });
+});
+
+describe("AuditLogView column choice", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("has one Columns button, in the filter card and not in the card of the table", () => {
+    renderView([makeRow()]);
+
+    const columns = screen.getByRole("button", { name: "Kolumny" });
+    const filters = screen
+      .getByLabelText("Akcja")
+      .closest('[data-slot="card"]');
+    expect(filters).toContainElement(columns);
+    expect(screen.getByLabelText("Akcja")).toAppearBefore(columns);
+    expect(filters).not.toContainElement(screen.getByRole("table"));
+    expect(
+      screen.getByRole("table").closest('[data-slot="card"]'),
+    ).toBeInTheDocument();
+  });
+
+  it("hides a column and stores the choice under audit-log", async () => {
+    const user = userEvent.setup();
+    renderView([makeRow()]);
+    expect(
+      screen.getByRole("columnheader", { name: "Obiekt" }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Kolumny" }));
+    await user.click(await screen.findByRole("switch", { name: "Obiekt" }));
+
+    expect(
+      screen.queryByRole("columnheader", { name: "Obiekt" }),
+    ).not.toBeInTheDocument();
+    expect(window.localStorage.getItem("data-table:columns:audit-log")).toBe(
+      '{"entityType":false}',
+    );
+  });
+
+  it("starts with the stored choice", () => {
+    window.localStorage.setItem(
+      "data-table:columns:audit-log",
+      '{"entityType":false}',
+    );
+
+    renderView([makeRow()]);
+
+    expect(
+      screen.queryByRole("columnheader", { name: "Obiekt" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", { name: "Autor" }),
+    ).toBeInTheDocument();
+  });
+
+  it("has no Columns button without results", () => {
+    renderView([]);
+
+    expect(
+      screen.queryByRole("button", { name: "Kolumny" }),
+    ).not.toBeInTheDocument();
   });
 });

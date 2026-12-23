@@ -16,6 +16,7 @@ describe("jobOrigin z kontekstu organizacji", () => {
       userId: "u1",
       organizationId: "org-a",
       orgRole: "owner",
+      memberRole: "owner",
       userRole: "user",
       serviceMode: false,
       timezone: "UTC",
@@ -34,6 +35,7 @@ describe("jobOrigin z kontekstu organizacji", () => {
       userId: "sa-1",
       organizationId: "org-b",
       orgRole: "owner",
+      memberRole: "owner",
       userRole: "superadmin",
       serviceMode: true,
       timezone: "UTC",
@@ -56,6 +58,7 @@ describe("jobOrigin z kontekstu organizacji", () => {
         "admin" as const,
         "member" as const,
       ),
+      memberRole: fc.string(),
       userRole: fc.constantFrom(
         "user" as const,
         "admin" as const,
@@ -77,7 +80,10 @@ describe("jobOrigin z kontekstu organizacji", () => {
 describe("jobOrigin ze zdarzenia domenowego", () => {
   it("zdarzenie z impersonatedBy daje nadal tylko trzy klucze pochodzenia", () => {
     const event: DomainEvent = {
+      id: "0190a000-0000-7000-8000-000000000001",
+      occurredAt: "2026-12-19T10:00:00.000Z",
       name: "uploads.deleted",
+      scope: "organization",
       organizationId: "org-a",
       actorUserId: "u-target",
       serviceMode: false,
@@ -94,7 +100,10 @@ describe("jobOrigin ze zdarzenia domenowego", () => {
 
   it("kopiuje organizację, aktora i tryb serwisowy, bez nazwy i payloadu", () => {
     const event: DomainEvent = {
+      id: "0190a000-0000-7000-8000-000000000001",
+      occurredAt: "2026-12-19T10:00:00.000Z",
       name: "uploads.deleted",
+      scope: "organization",
       organizationId: "org-a",
       actorUserId: "u2",
       serviceMode: true,
@@ -111,7 +120,10 @@ describe("jobOrigin ze zdarzenia domenowego", () => {
 
   it("zdarzenie bez aktora daje actorUserId null", () => {
     const event: DomainEvent = {
+      id: "0190a000-0000-7000-8000-000000000001",
+      occurredAt: "2026-12-19T10:00:00.000Z",
       name: "organizations.deleted",
+      scope: "organization",
       organizationId: "org-c",
       actorUserId: null,
       serviceMode: false,

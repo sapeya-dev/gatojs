@@ -9,7 +9,7 @@ Configure under `modules.<key>` in `src/gato.config.ts`.
 
 | Key | Module | Label | Description |
 | --- | --- | --- | --- |
-| `account` | account | stable | Account page with the user details and the password change form |
+| `account` | account | stable | Account page: user details and password form. A module's auth.ts before hook runs after the impersonation check: never widen a request the core approved |
 | `api-keys` | api-keys | stable | Organization API keys with peppered secrets and scopes |
 | `audit-logs` | audit-logs | stable | Organization audit log with a sink and redaction of sensitive data |
 | `auth` | auth | stable | Sign-in, sign-up and password reset pages |
@@ -23,7 +23,8 @@ Configure under `modules.<key>` in `src/gato.config.ts`.
 | `organizations` | organizations | stable | Organizations, memberships, invitation acceptance and the no-organization page |
 | `storage` | storage | experimental | Object storage for other modules: local disk or S3 |
 | `uploads` | uploads | stable | Organization files on disk or in S3 storage |
-| `users` | users | stable | Users page: user list, invitations, roles and impersonation |
+| `users` | users | stable | Users page: user list, invitations, roles, impersonation. A module's auth.ts before hook runs after the impersonation check: never widen an approved request |
+| `webhooks` | webhooks | experimental | Outbound webhooks: organization endpoints with signing secrets for selected events |
 
 ## Nav items
 
@@ -38,6 +39,7 @@ Reorder or hide under `modules.<module>.nav` in `src/gato.config.ts`.
 | `jobs.admin` | jobs | stable | Jobs admin page link in the sidebar, visible to global admins only |
 | `organizations.settings` | organizations | stable | Organization settings link in the sidebar |
 | `users.list` | users | stable | Users link in the sidebar (Members when MULTI_ORG is on) |
+| `webhooks.list` | webhooks | experimental | Webhooks link in the sidebar |
 
 ## Slots
 
@@ -73,7 +75,7 @@ Replace or wrap from `components.ts` or in `src/gato.components.ts`.
 | --- | --- | --- | --- |
 | `auth.forgot-password-form` | auth | experimental | Replace or wrap the forgot-password form. A replacement calls authClient. |
 | `auth.reset-password-form` | auth | experimental | Replace or wrap the reset-password form. A replacement calls authClient. |
-| `auth.sign-in-form` | auth | experimental | Replace or wrap the sign-in form. A replacement calls authClient, sends signupFields as documented, never posts natively to /api/auth/sign-in/social. |
+| `auth.sign-in-form` | auth | experimental | Replace or wrap the sign-in form. A replacement uses authClient (signIn.magicLink({ email, callbackURL }) only), no native POST to /api/auth/sign-in/social. |
 | `auth.sign-up-form` | auth | experimental | Replace or wrap the sign-up form. A replacement calls authClient, sends signupFields as documented, never posts natively to /api/auth/sign-in/social. |
 | `users.invite-dialog` | users | stable | Dialog that invites a user by email |
 
@@ -81,30 +83,42 @@ Replace or wrap from `components.ts` or in `src/gato.components.ts`.
 
 Subscribe from `subscribers.ts`; subscribers run after the operation succeeded.
 
-| Key | Module | Label | Description |
-| --- | --- | --- | --- |
-| `api-keys.created` | api-keys | stable | An API key was created in the organization |
-| `api-keys.deleted` | api-keys | stable | An API key was deleted from the organization |
-| `api-keys.revoked` | api-keys | stable | An API key was revoked and no longer authenticates |
-| `auth.signed-up` | auth | stable | A user signed up, with or without an invitation, and got a membership; not emitted for an admin invite |
-| `jobs.failed` | jobs | stable | An organization job failed for good: its last attempt failed, it failed unrecoverably, or it stalled too often |
-| `organizations.created` | organizations | stable | An organization was created with its owner |
-| `organizations.deleted` | organizations | stable | An organization was deleted with everything that cascades with it; subscribers run after the delete, so they must not write rows for it |
-| `organizations.member-added` | organizations | stable | A user became a member: an accepted invitation, a sign-up that joins the organization, an admin invite, or admin:create adding the owner |
-| `organizations.member-removed` | organizations | stable | A member was removed from the organization or left it |
-| `organizations.member-role-changed` | organizations | stable | The organization role of a member changed |
-| `organizations.timezone-changed` | organizations | stable | The organization timezone changed; previous and timezone are the stored values, null meaning the app default |
-| `uploads.deleted` | uploads | stable | A file was deleted from the organization and its storage |
-| `users.banned` | users | stable | A user account was suspended, with the reason and the expiry (null when indefinite) |
-| `users.impersonation-started` | users | stable | An admin or superadmin started impersonating a user, with the reason and the session expiry |
-| `users.impersonation-stopped` | users | stable | The impersonator ended an impersonation session, with its duration in seconds |
-| `users.invitation-accepted` | users | stable | An invitation was accepted by its recipient, on the acceptance page or by signing up with it; not emitted for an admin invite |
-| `users.invitation-canceled` | users | stable | An invitation was canceled before it was accepted |
-| `users.invited` | users | stable | A user was invited to the organization by email |
-| `users.password-reset-sent` | users | stable | An admin sent a password reset link to a user |
-| `users.removed` | users | stable | An admin removed a user account |
-| `users.sessions-revoked` | users | stable | An admin ended all sessions of a user |
-| `users.unbanned` | users | stable | A suspended user account was restored |
+| Key | Module | Label | Description | Webhook |
+| --- | --- | --- | --- | --- |
+| `account.password-changed` | account | stable | A user's password was changed or reset, with whether the other sessions were revoked (user-scoped: organizationId is null) |  |
+| `account.profile-updated` | account | stable | A user's profile was written: field names, never values (user-scoped: organizationId is null); name and image limits are checked again after module hooks |  |
+| `api-keys.created` | api-keys | stable | An API key was created in the organization | yes |
+| `api-keys.deleted` | api-keys | stable | An API key was deleted from the organization | yes |
+| `api-keys.revoked` | api-keys | stable | An API key was revoked and no longer authenticates | yes |
+| `auth.signed-up` | auth | stable | A user signed up, with or without an invitation, and got a membership; not emitted for an admin invite |  |
+| `jobs.failed` | jobs | stable | An organization job failed for good: its last attempt failed, it failed unrecoverably, or it stalled too often |  |
+| `organizations.created` | organizations | stable | An organization was created with its owner |  |
+| `organizations.deleted` | organizations | stable | An organization was deleted with everything that cascades with it; subscribers run after the delete, so they must not write rows for it |  |
+| `organizations.member-added` | organizations | stable | A user became a member: an accepted invitation, a sign-up that joins the organization, an admin invite, or admin:create adding the owner | yes |
+| `organizations.member-removed` | organizations | stable | A member left, was removed, or had the account removed. Only in the last case the user row is gone and actorUserId is null or an admin from outside | yes |
+| `organizations.member-role-changed` | organizations | stable | The organization role of a member changed | yes |
+| `organizations.timezone-changed` | organizations | stable | The organization timezone changed; previous and timezone are the stored values, null meaning the app default | yes |
+| `uploads.created` | uploads | experimental | A file was stored for the organization |  |
+| `uploads.deleted` | uploads | stable | A file was deleted from the organization and its storage | yes |
+| `users.banned` | users | stable | A user account was suspended, with the reason and the expiry (null when indefinite); user-scoped: organizationId is null; actorUserId is the admin |  |
+| `users.impersonation-started` | users | stable | An admin or superadmin started impersonating a user, with the reason and the session expiry |  |
+| `users.impersonation-stopped` | users | stable | The impersonator ended an impersonation session, with its duration in seconds |  |
+| `users.invitation-accepted` | users | stable | An invitation was accepted by its recipient, on the acceptance page or by signing up with it; not emitted for an admin invite | yes |
+| `users.invitation-canceled` | users | stable | An invitation was canceled before it was accepted | yes |
+| `users.invited` | users | stable | A user was invited to the organization by email | yes |
+| `users.password-reset-sent` | users | stable | An admin sent a password reset link to a user; user-scoped: organizationId is null; actorUserId is the admin |  |
+| `users.removed` | users | stable | An admin removed a user account; user-scoped: organizationId is null; actorUserId is the admin (null when removed by the admin:remove script) |  |
+| `users.role-changed` | users | stable | A user's global role changed, with the previous and the new role; user-scoped: organizationId is null; actorUserId is the admin (null for admin:create) |  |
+| `users.sessions-revoked` | users | stable | An admin ended all sessions of a user; user-scoped: organizationId is null; actorUserId is the admin |  |
+| `users.unbanned` | users | stable | A suspended user account was restored; user-scoped: organizationId is null; actorUserId is the admin |  |
+| `webhooks.delivery-resent` | webhooks | experimental | An event was sent again to an endpoint; carries the id of the new delivery |  |
+| `webhooks.endpoint-created` | webhooks | experimental | A webhook endpoint was added; carries its host and events, never the full URL or the secret |  |
+| `webhooks.endpoint-deleted` | webhooks | experimental | A webhook endpoint was deleted with its delivery log |  |
+| `webhooks.endpoint-disabled` | webhooks | experimental | A webhook endpoint was disabled, by hand or after failed deliveries |  |
+| `webhooks.endpoint-enabled` | webhooks | experimental | A disabled webhook endpoint was enabled again |  |
+| `webhooks.endpoint-updated` | webhooks | experimental | The address, description or events of a webhook endpoint changed; carries the names of the changed fields |  |
+| `webhooks.secret-rotated` | webhooks | experimental | A webhook endpoint got a new signing secret; carries no secret |  |
+| `webhooks.test-sent` | webhooks | experimental | A test message was sent to an endpoint; carries the id of its delivery |  |
 
 ## Commands
 
@@ -112,6 +126,7 @@ Add `before` hooks from `command-hooks.ts`.
 
 | Key | Module | Label | Description |
 | --- | --- | --- | --- |
+| `account.update-name` | account | stable | Change your own name; self command, hooks get a SelfContext |
 | `api-keys.create` | api-keys | stable | Create an API key with a name and scopes |
 | `api-keys.delete` | api-keys | stable | Delete an API key of the organization |
 | `api-keys.revoke` | api-keys | stable | Revoke an API key of the organization |
@@ -120,13 +135,21 @@ Add `before` hooks from `command-hooks.ts`.
 | `organizations.update-timezone` | organizations | stable | Change the organization timezone (null = the app default); emits organizations.timezone-changed |
 | `uploads.delete` | uploads | stable | Delete a file of the organization from the database and storage |
 | `users.ban` | users | stable | Suspend a user account for a preset time or indefinitely and end its sessions |
-| `users.invite` | users | stable | Invite a user by email to the organization with a role |
+| `users.invite` | users | stable | Invite a user by email to the organization with a role; the name limits are checked again after module hooks |
 | `users.remove` | users | stable | Remove a user account; refused for the last active administrator and the only owner of an organization |
 | `users.revoke-sessions` | users | stable | End all sessions of a user |
 | `users.send-password-reset` | users | stable | Email a password reset link to a user |
+| `users.set-organization-role` | users | experimental | Change a member's role in the active organization; refused for owners, for owner and for roles the assignment rule does not allow |
 | `users.set-role` | users | stable | Change a user's global role and refuse to demote the last active administrator |
 | `users.start-impersonation` | users | stable | Sign in as another user with a required reason; refused while already impersonating, for oneself and for targets the actor may not impersonate |
 | `users.unban` | users | stable | Restore a suspended user account |
+| `webhooks.create-endpoint` | webhooks | experimental | Add a webhook endpoint and return its signing secret once |
+| `webhooks.delete-endpoint` | webhooks | experimental | Delete a webhook endpoint with its delivery log |
+| `webhooks.resend-delivery` | webhooks | experimental | Send the event of a delivery to its endpoint again, with the same webhook-id |
+| `webhooks.rotate-secret` | webhooks | experimental | Replace the signing secret and return the new one once |
+| `webhooks.send-test` | webhooks | experimental | Send a test message to a webhook endpoint |
+| `webhooks.set-endpoint-enabled` | webhooks | experimental | Enable or disable a webhook endpoint |
+| `webhooks.update-endpoint` | webhooks | experimental | Change the address, description or events of a webhook endpoint |
 
 ## Better-auth paths
 
@@ -134,6 +157,7 @@ Not GatoJS commands: hook them with a `before` or `after` hook in your module's 
 
 | Key | Module | Label | Description |
 | --- | --- | --- | --- |
+| `/magic-link/verify` | auth | experimental | better-auth signs in with a link and may create the user; the sign-up gate decides |
 | `/organization/accept-invitation` | organizations | stable | better-auth accepts an invitation; emits users.invitation-accepted and organizations.member-added |
 | `/organization/cancel-invitation` | organizations | stable | better-auth cancels an invitation; emits users.invitation-canceled |
 | `/organization/create` | organizations | stable | better-auth creates an organization; emits organizations.created |
@@ -142,15 +166,17 @@ Not GatoJS commands: hook them with a `before` or `after` hook in your module's 
 | `/organization/leave` | organizations | stable | better-auth lets a member leave the organization; emits organizations.member-removed |
 | `/organization/remove-member` | organizations | stable | better-auth removes a member; emits organizations.member-removed |
 | `/organization/update-member-role` | organizations | stable | better-auth changes a member role; emits organizations.member-role-changed |
+| `/sign-in/magic-link` | auth | experimental | better-auth requests a sign-in link; GatoJS mails it only to an address that can sign in, and answers the same for every address |
 
 ## Permissions
 
-Check with `can(context, key)`; change default roles under `modules.<module>.permissions`.
+Check with `can(context, key)` or `requirePermission(key)`; change default roles under `modules.<module>.permissions`; add organization roles under `organizationRoles`.
 
 | Key | Module | Label | Description |
 | --- | --- | --- | --- |
 | `organizations.manage-settings` | organizations | stable | Change organization settings such as the timezone (default: owner, admin) |
 | `uploads.delete-others` | uploads | stable | Delete files uploaded by other members (default: owner, admin) |
+| `webhooks.manage` | webhooks | experimental | Read, add, change and delete the webhook endpoints of the organization and rotate their secrets |
 
 ## Jobs
 
@@ -159,7 +185,8 @@ Enqueue with `enqueueJob(origin, name, payload)`; declare jobs in a module's `jo
 | Key | Module | Label | Description |
 | --- | --- | --- | --- |
 | `audit-logs.prune` | audit-logs | stable | Deletes an organization's audit log entries older than the configured number of days |
-| `audit-logs.prune-dispatch` | audit-logs | stable | Enqueues audit-logs.prune for each organization with the configured retention |
+| `audit-logs.prune-accounts` | audit-logs | stable | Deletes account audit rows older than the configured number of days |
+| `audit-logs.prune-dispatch` | audit-logs | stable | Enqueues audit-logs.prune for each organization and audit-logs.prune-accounts once, with the configured retention |
 | `jobs.organization-schedules-tick` | jobs | stable | Every minute, enqueues the organization schedules that are due; runs one at a time |
 | `jobs.outbox-prune` | jobs | stable | Deletes outbox rows dispatched more than 7 days ago, in batches; pending rows are kept |
 | `jobs.purge-organization` | jobs | stable | Removes a deleted organization's waiting, delayed and prioritized jobs from every queue under the prefix; active jobs are left to finish |
@@ -167,6 +194,10 @@ Enqueue with `enqueueJob(origin, name, payload)`; declare jobs in a module's `jo
 | `jobs.send-system-mail` | jobs | stable | Delivers app-wide mail queued by sendEmail without an organization; same retries and retention as jobs.send-mail |
 | `uploads.orphans` | uploads | stable | Deletes an organization's orphaned files older than the grace period, up to a per-run limit |
 | `uploads.orphans-dispatch` | uploads | stable | Enqueues uploads.orphans for organizations, optionally purging deleted organizations' files |
+| `webhooks.deliver` | webhooks | experimental | Sends one signed attempt of a delivery and schedules the next one after a failure |
+| `webhooks.fan-out` | webhooks | experimental | Stores an event and creates one delivery per subscribed endpoint; 5 attempts, a failed job is kept 14 days for a retry by a global admin |
+| `webhooks.prune` | webhooks | experimental | Deletes webhook events, deliveries and attempts older than the given days and clears expired previous secrets |
+| `webhooks.recover` | webhooks | experimental | Enqueues again the pending deliveries whose attempt was lost |
 
 ## Schedules
 
@@ -178,6 +209,8 @@ Declared in a module's `jobs.ts`; the jobs worker runs them on their cron.
 | `jobs.organization-schedules-tick-minutely` | jobs | stable | Runs jobs.organization-schedules-tick every minute in UTC, enabled by default |
 | `jobs.outbox-prune-daily` | jobs | stable | Runs jobs.outbox-prune every day at 04:15, enabled by default |
 | `uploads.orphans-daily` | uploads | stable | Runs uploads.orphans-dispatch every day at 03:30 with a 24-hour grace period, enabled by default |
+| `webhooks.prune-daily` | webhooks | experimental | Runs webhooks.prune every day at 03:45 with 30 days, enabled by default |
+| `webhooks.recover-stalled` | webhooks | experimental | Runs webhooks.recover every 5 minutes for deliveries overdue by 10 minutes, enabled by default |
 
 ## Mail
 
@@ -195,10 +228,13 @@ Replace under `modules.<module>.emails` in `src/gato.config.ts` with `overrideEm
 | Key | Module | Label | Description |
 | --- | --- | --- | --- |
 | `auth.email-verification` | auth | experimental | Email address confirmation with the verification link, sent when auth.emailVerification is "required" |
+| `auth.magic-link` | auth | experimental | Sign-in email with the one-time magic link, sent when a user asks for one on the sign-in page |
 | `auth.password-reset` | auth | stable | Password reset email with the reset link |
 | `organizations.invitation` | organizations | stable | Invitation email with the link that accepts the invitation |
 | `users.impersonation-notice` | users | stable | Notice sent to a user when an admin or superadmin starts impersonating them |
 | `users.welcome` | users | stable | Welcome email sent to a user created by an admin, with the set-password link |
+| `users.welcome-sign-in` | users | experimental | Welcome email sent to a user created by an admin when password sign-in is off, with the link to the sign-in page |
+| `webhooks.endpoint-disabled` | webhooks | experimental | Tells the owners and admins of the organization that an endpoint was disabled automatically |
 
 ## Messages
 
@@ -215,4 +251,5 @@ Contribute from a module's `devtools.ts`; the dev console lists them next to its
 | Key | Module | Label | Description |
 | --- | --- | --- | --- |
 | `devtools.mail` | devtools | experimental | Mail tab: masked recipient, delivery and sandboxed preview of each message sent in the request; secret-link mail content is hidden |
+| `devtools.services` | devtools | experimental | Services tab: path template, status, attempts, duration and caller of each external service call in the request; error code and problem of a failed one |
 | `jobs.queues` | jobs | experimental | Enqueues of the request and queue counts in the dev console |

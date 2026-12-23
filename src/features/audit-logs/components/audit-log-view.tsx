@@ -1,42 +1,47 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
-import { useLocale, useTranslations } from "next-intl";
-import { useSearchParams } from "next/navigation";
+import { useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
 import type { SortingState } from "@tanstack/react-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  DataTable,
-  DataTablePagination,
-  type ColumnDef,
-} from "@/components/ui/data-table";
+import { DataTable, type ColumnDef } from "@/components/ui/data-table";
+import { DataTableColumnVisibility } from "@/components/ui/data-table-column-visibility";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
 } from "@/components/ui/select";
-import { useRouter } from "@/i18n/routing";
-import { useTimezone } from "@/shared/components/timezone/timezone-provider";
-import { formatDateTime } from "@/shared/lib/timezone";
+import { useColumnVisibility } from "@/components/ui/use-column-visibility";
 import { clientModules } from "@/modules.client.generated";
 import type { ModuleDef } from "@/shared/lib/modules/define-module";
 import type { PaginatedResult } from "@/shared/types/common";
 import {
-  AUDIT_LOG_PAGE_SIZES,
   AUDIT_LOG_SORT_COLUMNS,
   type AuditLogActorOption,
   type AuditLogFilters,
   type AuditLogRow,
   type AuditLogSortColumn,
 } from "../contracts/audit-log.types";
-import { findAuditActionLabel } from "./audit-action-labels";
-
-const ALL = "all";
+import { ACCOUNT_ONLY_AUDIT_ACTIONS } from "../contracts/account-audit-log.types";
+import {
+  ActionFilterField,
+  DateRangeFilterFields,
+  FILTER_ALL,
+  FilterField,
+} from "./audit-log-filter-fields";
+import { AuditLogPagination } from "./audit-log-pagination";
+import {
+  ActorCell,
+  ChannelBadge,
+  CreatedAtCell,
+  renderChangeDetails,
+} from "./audit-log-cells";
+import { useAuditActionLabel } from "./use-audit-action-label";
+import { useAuditLogUrlParams } from "./use-audit-log-url-params";
 
 interface AuditLogViewProps {
   result: PaginatedResult<AuditLogRow>;
@@ -44,86 +49,15 @@ interface AuditLogViewProps {
   actors: AuditLogActorOption[];
 }
 
+const accountOnlyActions: readonly string[] = ACCOUNT_ONLY_AUDIT_ACTIONS;
 const registry: readonly ModuleDef[] = clientModules;
-const declaredActions = registry.flatMap(
-  (moduleDef) => moduleDef.auditActions ?? [],
-);
-
-function dateInputValue(date: Date | undefined, raw: string | null): string {
-  // WHY: the filter date is local midnight in the server zone; the browser
-  // zone may differ, so the input shows the validated day from the URL.
-  return date && raw ? raw : "";
-}
+const organizationActions = registry
+  .flatMap((moduleDef) => moduleDef.auditActions ?? [])
+  .map(({ action }) => action)
+  .filter((action) => !accountOnlyActions.includes(action));
 
 function isSortColumn(id: string): id is AuditLogSortColumn {
   return (AUDIT_LOG_SORT_COLUMNS as readonly string[]).includes(id);
-}
-
-function useUrlParams() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-
-  function update(mutate: (params: URLSearchParams) => void) {
-    const params = new URLSearchParams(searchParams.toString());
-    mutate(params);
-    router.push(`/audit-log?${params.toString()}`);
-  }
-
-  function setFilter(key: string, value: string | null | undefined) {
-    update((params) => {
-      if (value && value !== ALL) {
-        params.set(key, value);
-      } else {
-        params.delete(key);
-      }
-      params.delete("page");
-    });
-  }
-
-  return {
-    searchParams,
-    update,
-    setFilter,
-    clear: () => router.push("/audit-log"),
-  };
-}
-
-function subscribeToNothing() {
-  return () => {};
-}
-
-function useIsMounted(): boolean {
-  return useSyncExternalStore(
-    subscribeToNothing,
-    () => true,
-    () => false,
-  );
-}
-
-function CreatedAtCell({
-  createdAt,
-  locale,
-  timeZone,
-}: {
-  createdAt: Date;
-  locale: string;
-  timeZone: string;
-}) {
-  const isMounted = useIsMounted();
-  return (
-    <time
-      dateTime={createdAt.toISOString()}
-      className="whitespace-nowrap text-xs text-muted-foreground"
-    >
-      {isMounted
-        ? formatDateTime(createdAt, {
-            timeZone,
-            locale,
-            style: "dateTimeWithSeconds",
-          })
-        : null}
-    </time>
-  );
 }
 
 interface TextFilterFieldProps {
@@ -161,59 +95,24 @@ function TextFilterField({
   }
 
   return (
-    <div className="w-full space-y-1 sm:w-auto">
-      <Label className="text-xs" htmlFor={id}>
-        {label}
-      </Label>
+    <FilterField label={label} htmlFor={id} className={className}>
       <Input
         id={id}
-        className={className}
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
         onFocus={() => setIsFocused(true)}
         onBlur={(event) => handleBlur(event.target.value)}
       />
-    </div>
-  );
-}
-
-function ChangeDetails({ row }: { row: AuditLogRow }) {
-  const t = useTranslations("audit-logs");
-  const sections = [
-    { label: t("detail-before"), data: row.oldData },
-    { label: t("detail-after"), data: row.newData },
-  ];
-  return (
-    <div className="grid gap-3 px-4 py-3 md:grid-cols-2">
-      {sections.map(({ label, data }) => (
-        <div key={label}>
-          <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            {label}
-          </p>
-          <pre className="overflow-x-auto rounded border bg-background p-2 text-[11px]">
-            {data === null ? "-" : JSON.stringify(data, null, 2)}
-          </pre>
-        </div>
-      ))}
-    </div>
+    </FilterField>
   );
 }
 
 export function AuditLogView({ result, filters, actors }: AuditLogViewProps) {
   const t = useTranslations("audit-logs");
   const tc = useTranslations("common");
-  const locale = useLocale();
-  const timeZone = useTimezone();
-  const { searchParams, update, setFilter, clear } = useUrlParams();
+  const { update, setFilter, clear } = useAuditLogUrlParams("/audit-log");
 
-  const root = useTranslations();
-  const actionLabel = useMemo(
-    () => (action: string) => {
-      const found = findAuditActionLabel(action, registry);
-      return found ? root(`${found.namespace}.${found.labelKey}`) : action;
-    },
-    [root],
-  );
+  const actionLabel = useAuditActionLabel();
 
   const sorting: SortingState = [
     { id: filters.sortBy, desc: filters.sortDir === "desc" },
@@ -233,6 +132,9 @@ export function AuditLogView({ result, filters, actors }: AuditLogViewProps) {
     });
   }
 
+  const [columnVisibility, setColumnVisibility] =
+    useColumnVisibility("audit-log");
+
   const columns = useMemo(
     (): ColumnDef<AuditLogRow>[] => [
       {
@@ -240,13 +142,7 @@ export function AuditLogView({ result, filters, actors }: AuditLogViewProps) {
         accessorFn: (row) => row.createdAt,
         header: t("col-date"),
         meta: { label: t("col-date") },
-        cell: ({ row }) => (
-          <CreatedAtCell
-            createdAt={row.original.createdAt}
-            locale={locale}
-            timeZone={timeZone}
-          />
-        ),
+        cell: ({ row }) => <CreatedAtCell createdAt={row.original.createdAt} />,
       },
       {
         id: "action",
@@ -256,12 +152,7 @@ export function AuditLogView({ result, filters, actors }: AuditLogViewProps) {
         cell: ({ row }) => (
           <div className="flex flex-wrap items-center gap-1">
             <span className="text-sm">{actionLabel(row.original.action)}</span>
-            {row.original.channel === "API" && (
-              <Badge variant="info">{t("badge-api")}</Badge>
-            )}
-            {row.original.channel === "SYSTEM" && (
-              <Badge variant="secondary">{t("badge-system")}</Badge>
-            )}
+            <ChannelBadge channel={row.original.channel} />
             {row.original.serviceMode && (
               <Badge variant="warning">{t("badge-service-mode")}</Badge>
             )}
@@ -292,23 +183,14 @@ export function AuditLogView({ result, filters, actors }: AuditLogViewProps) {
         meta: { label: t("col-user") },
         enableSorting: false,
         cell: ({ row }) => (
-          <div>
-            <span className="text-sm">
-              {row.original.actor?.name ?? t("source-system")}
-            </span>
-            {row.original.impersonatedBy && (
-              <div className="text-xs text-muted-foreground">
-                {t("impersonated-by", {
-                  target: row.original.actor?.name ?? t("source-system"),
-                  actor: row.original.impersonatedBy.name,
-                })}
-              </div>
-            )}
-          </div>
+          <ActorCell
+            actor={row.original.actor}
+            impersonator={row.original.impersonatedBy}
+          />
         ),
       },
     ],
-    [t, locale, timeZone, actionLabel],
+    [t, actionLabel],
   );
 
   const isFiltered = Boolean(
@@ -325,55 +207,41 @@ export function AuditLogView({ result, filters, actors }: AuditLogViewProps) {
   return (
     <div className="space-y-4">
       <Card>
-        <CardContent className="p-4">
+        <CardContent>
           <div className="flex flex-wrap items-end gap-3">
-            <div className="w-full space-y-1 sm:w-auto">
-              <Label className="text-xs">{t("filter-action")}</Label>
-              <Select
-                value={filters.action ?? ALL}
-                onValueChange={(value) => setFilter("action", value)}
-              >
-                <SelectTrigger className="w-full sm:w-[240px]">
-                  <span>
-                    {filters.action ? actionLabel(filters.action) : t("all")}
-                  </span>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL}>{t("all")}</SelectItem>
-                  {declaredActions.map(({ action }) => (
-                    <SelectItem key={action} value={action}>
-                      {actionLabel(action)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <ActionFilterField
+              value={filters.action}
+              actions={organizationActions}
+              actionLabel={actionLabel}
+              onChange={(value) => setFilter("action", value)}
+            />
             <TextFilterField
               id="audit-log-entity-type"
               label={t("filter-entity-type")}
-              className="w-full sm:w-[180px]"
+              className="sm:w-[130px]"
               value={filters.entityType}
               onCommit={(value) => setFilter("entityType", value)}
             />
             <TextFilterField
               id="audit-log-entity-id"
               label={t("filter-entity-id")}
-              className="w-full sm:w-[200px]"
+              className="sm:w-[140px]"
               value={filters.entityId}
               onCommit={(value) => setFilter("entityId", value)}
             />
             {actors.length > 0 && (
-              <div className="w-full space-y-1 sm:w-auto">
-                <Label className="text-xs">{t("filter-user")}</Label>
+              <FilterField label={t("filter-user")} className="sm:w-[160px]">
                 <Select
-                  value={filters.userId ?? ALL}
+                  value={filters.userId ?? FILTER_ALL}
                   onValueChange={(value) => setFilter("userId", value)}
                 >
-                  <SelectTrigger className="w-full sm:w-[200px]">
-                    <span>{selectedActor?.name ?? t("all")}</span>
+                  <SelectTrigger className="w-full">
+                    <span className="min-w-0 truncate">
+                      {selectedActor?.name ?? t("all")}
+                    </span>
                   </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={ALL}>{t("all")}</SelectItem>
+                  <SelectContent className="w-auto max-w-(--available-width) min-w-(--anchor-width)">
+                    <SelectItem value={FILTER_ALL}>{t("all")}</SelectItem>
                     {actors.map((actor) => (
                       <SelectItem key={actor.id} value={actor.id}>
                         {actor.name}
@@ -381,34 +249,27 @@ export function AuditLogView({ result, filters, actors }: AuditLogViewProps) {
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
+              </FilterField>
             )}
-            <div className="w-full space-y-1 sm:w-auto">
-              <Label className="text-xs" htmlFor="audit-log-from">
-                {t("filter-from")}
-              </Label>
-              <Input
-                id="audit-log-from"
-                type="date"
-                value={dateInputValue(filters.from, searchParams.get("from"))}
-                onChange={(event) => setFilter("from", event.target.value)}
-              />
-            </div>
-            <div className="w-full space-y-1 sm:w-auto">
-              <Label className="text-xs" htmlFor="audit-log-to">
-                {t("filter-to")}
-              </Label>
-              <Input
-                id="audit-log-to"
-                type="date"
-                value={dateInputValue(filters.to, searchParams.get("to"))}
-                onChange={(event) => setFilter("to", event.target.value)}
-              />
-            </div>
+            <DateRangeFilterFields
+              from={filters.from}
+              to={filters.to}
+              onChange={setFilter}
+            />
             {isFiltered && (
               <Button variant="ghost" size="sm" className="h-8" onClick={clear}>
                 {tc("clear-filters")}
               </Button>
+            )}
+            {result.items.length > 0 && (
+              <div className="ml-auto">
+                <DataTableColumnVisibility
+                  columns={columns}
+                  visibility={columnVisibility}
+                  onVisibilityChange={setColumnVisibility}
+                  size="default"
+                />
+              </div>
             )}
           </div>
         </CardContent>
@@ -429,37 +290,13 @@ export function AuditLogView({ result, filters, actors }: AuditLogViewProps) {
                 onSortingChange={handleSortingChange}
                 enableMultiSort={false}
                 emptyMessage={t("no-results")}
-                storageKey="audit-log"
-                renderSubRow={(row) =>
-                  row.original.oldData === null &&
-                  row.original.newData === null ? null : (
-                    <ChangeDetails row={row.original} />
-                  )
-                }
+                columnVisibility={columnVisibility}
+                onColumnVisibilityChange={setColumnVisibility}
+                renderSubRow={renderChangeDetails}
               />
             </CardContent>
           </Card>
-          <DataTablePagination
-            page={result.currentPage}
-            pageSize={result.pageSize}
-            total={result.totalItems}
-            pageSizeOptions={[...AUDIT_LOG_PAGE_SIZES]}
-            onPageChange={(page) =>
-              update((params) => params.set("page", String(page)))
-            }
-            onPageSizeChange={(size) =>
-              update((params) => {
-                params.set("pageSize", String(size));
-                params.delete("page");
-              })
-            }
-            resultsLabel={(from, to, total) =>
-              t("results", { from, to, total })
-            }
-            pageSizeLabel={t("page-size")}
-            previousLabel={t("previous")}
-            nextLabel={t("next")}
-          />
+          <AuditLogPagination result={result} update={update} />
         </>
       )}
     </div>

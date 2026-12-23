@@ -17,9 +17,36 @@ describe("users extension points", () => {
     "users.password-reset-sent",
     "users.sessions-revoked",
     "users.removed",
+    "users.role-changed",
   ])("lists %s as a stable event with a description", (name) => {
     expect(manifest.events[name]?.stability).toBe("stable");
     expect(manifest.events[name]?.description.length).toBeGreaterThan(0);
+  });
+
+  it("names exactly the six admin events about a person as user-scoped", () => {
+    const userScoped = Object.entries(manifest.events)
+      .filter(([, { description }]) =>
+        description.includes(
+          "user-scoped: organizationId is null; actorUserId is the admin",
+        ),
+      )
+      .map(([name]) => name)
+      .sort();
+
+    expect(userScoped).toEqual([
+      "users.banned",
+      "users.password-reset-sent",
+      "users.removed",
+      "users.role-changed",
+      "users.sessions-revoked",
+      "users.unbanned",
+    ]);
+  });
+
+  it("says that users.removed has no actor when the admin:remove script removed the user", () => {
+    expect(manifest.events["users.removed"]?.description).toContain(
+      "null when removed by the admin:remove script",
+    );
   });
 
   it.each([
@@ -44,13 +71,14 @@ describe("users extension points", () => {
     );
   });
 
-  it("lists exactly the eight commands", () => {
+  it("lists exactly the nine commands", () => {
     expect(Object.keys(manifest.commands).sort()).toEqual([
       "users.ban",
       "users.invite",
       "users.remove",
       "users.revoke-sessions",
       "users.send-password-reset",
+      "users.set-organization-role",
       "users.set-role",
       "users.start-impersonation",
       "users.unban",
@@ -59,7 +87,7 @@ describe("users extension points", () => {
 });
 
 describe("users module", () => {
-  it("declares the eight commands, the first six in their existing order", () => {
+  it("declares the nine commands, the first six in their existing order", () => {
     expect(usersModule.commands?.slice(0, 6)).toEqual([
       "users.invite",
       "users.ban",
@@ -68,7 +96,7 @@ describe("users module", () => {
       "users.send-password-reset",
       "users.revoke-sessions",
     ]);
-    expect(usersModule.commands).toHaveLength(8);
+    expect(usersModule.commands).toHaveLength(9);
     expect(usersModule.commands).toContain("users.remove");
     expect(usersModule.commands).toContain("users.start-impersonation");
   });

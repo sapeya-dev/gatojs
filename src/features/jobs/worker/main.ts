@@ -15,6 +15,7 @@ import {
 } from "@/server-registry.generated";
 import { env } from "@/env";
 import { project } from "@/shared/config/project";
+import { declaredEventScope } from "@/shared/lib/events/emit-event";
 import {
   createJobRegistry,
   enqueueJob,
@@ -28,6 +29,7 @@ import {
   LOG_SINK_FLUSH_TIMEOUT_MS,
 } from "@/shared/lib/logging-setup";
 import { enabledModuleEntries } from "@/shared/lib/modules/gato-config";
+import { outboundPolicy, outboundStartupWarning } from "@/shared/lib/outbound";
 import { prisma } from "@/shared/lib/prisma";
 import { readJobsEnv } from "../env";
 import { createOutboxRelay, type QueueAdder } from "../outbox/relay";
@@ -79,7 +81,9 @@ function loadRegistry(): LoadedRegistry {
     jobs: jobEntries,
     schedules: scheduleEntries,
     subscribers: moduleSubscribers,
+    eventScope: declaredEventScope,
     config: gatoConfig,
+    defaultConcurrency: readJobsEnv().JOBS_CONCURRENCY,
   });
   const enabledModules = enabledModuleEntries(
     modules.map((moduleDef) => ({ module: moduleDef.key, value: null })),
@@ -105,6 +109,15 @@ function verifyEnv(): void {
     throw new Error(formatEnvReport(result.issues));
   }
   for (const warning of envWarnings(result.env, mailEnvOptions)) {
+    logger.warn(warning);
+  }
+}
+
+function warnAboutOutboundPolicy(): void {
+  const warning = outboundStartupWarning(
+    outboundPolicy(gatoConfig, env.TARGET_ENV),
+  );
+  if (warning !== null) {
     logger.warn(warning);
   }
 }
@@ -193,6 +206,10 @@ function startDeps(telemetry: WorkerTelemetry): StartWorkerDeps {
 
   return {
     ...base,
+    verifyEnv: () => {
+      base.verifyEnv();
+      warnAboutOutboundPolicy();
+    },
     poolMax: jobsEnv.JOBS_DB_POOL_MAX,
     defaultConcurrency: jobsEnv.JOBS_CONCURRENCY,
     log: logger,

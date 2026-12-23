@@ -60,7 +60,14 @@
       "session-expired": "Your session has expired. Sign in again.",
       "denied": "You do not have permission",
       "invalid-input": "Invalid data",
-      "impersonation-blocked": "This action is not available while you act as another user. Return to your own account first."
+      "impersonation-blocked": "This action is not available while you act as another user. Return to your own account first.",
+      "external-unavailable": "The service is not available right now. Try again in a moment.",
+      "external-timeout": "The service did not respond in time. Try again.",
+      "external-busy": "The service is busy. Try again in a moment.",
+      "external-not-found": "The item was not found.",
+      "external-conflict": "The data has changed. Refresh the page and try again.",
+      "external-rejected": "The service rejected the request.",
+      "external-bad-response": "The service returned an unexpected response."
     },
     "auth-errors": {
       "signup-disabled": "Sign-up is disabled",
@@ -81,7 +88,9 @@
       "membership-limit": "The organization member limit has been reached",
       "member-remove-forbidden": "You cannot remove this member",
       "last-owner": "You cannot leave the organization as its only owner",
-      "invalid-role": "Invalid organization role"
+      "invalid-role": "Invalid organization role",
+      "role-not-assignable": "You cannot assign this role",
+      "account-page-only": "This change is only available on the account page."
     }
   },
   "mail": {

@@ -77,6 +77,7 @@ import { unbanUserCommand } from "../unban-user-command";
 import { FAILURES, MESSAGES } from "./account-command-fixtures";
 import { translationState } from "./users-translations-double";
 import { testId } from "@/test/ids";
+import { EMITTED_EVENT_ID, EMITTED_OCCURRED_AT } from "@/test/event-envelope";
 
 type Ids = { id: string };
 
@@ -261,8 +262,11 @@ describe("users.ban on real Postgres", () => {
     expect(await sessionCount(world.bystander.id)).toBe(bystanderSessions);
     expect(domainEvents).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.banned",
-        organizationId: world.orgA.id,
+        scope: "user",
+        organizationId: null,
         actorUserId: world.admin.id,
         serviceMode: false,
         impersonatedBy: null,
@@ -300,7 +304,7 @@ describe("users.ban on real Postgres", () => {
     ]);
   });
 
-  it("a superadmin without membership in the active organization needs the confirmation and then files the event as service mode", async () => {
+  it("a superadmin without membership in the active organization needs the confirmation and then emits a user-scoped event without the service mode", async () => {
     const refused = await as(world.superadminHeaders, () =>
       banUserCommand({ userId: world.target.id, reason: "fraud" }),
     );
@@ -337,9 +341,9 @@ describe("users.ban on real Postgres", () => {
     expect(domainEvents).toEqual([
       expect.objectContaining({
         name: "users.banned",
-        organizationId: world.orgA.id,
+        organizationId: null,
         actorUserId: world.superadmin.id,
-        serviceMode: true,
+        serviceMode: false,
       }),
     ]);
   });
@@ -365,7 +369,7 @@ describe("users.ban on real Postgres", () => {
     expect((await userRow(world.bystander.id)).banned).toBe(false);
     expect(await sessionCount(world.ownerB.id)).toBe(ownerBSessions);
     expect(domainEvents).toHaveLength(1);
-    expect(domainEvents[0]).toMatchObject({ organizationId: world.orgA.id });
+    expect(domainEvents[0]).toMatchObject({ organizationId: null });
   });
 
   it("an organization owner without a global admin role is denied and nothing changes", async () => {
@@ -1135,8 +1139,11 @@ describe("users.unban on real Postgres", () => {
     expect(await sessionCount(world.target.id)).toBe(1);
     expect(domainEvents).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.unbanned",
-        organizationId: world.orgA.id,
+        scope: "user",
+        organizationId: null,
         actorUserId: world.admin.id,
         serviceMode: false,
         impersonatedBy: null,
@@ -1216,7 +1223,7 @@ describe("users.unban on real Postgres", () => {
     );
     expect(confirmed.success).toBe(true);
     expect(domainEvents).toEqual([
-      expect.objectContaining({ name: "users.unbanned", serviceMode: true }),
+      expect.objectContaining({ name: "users.unbanned", serviceMode: false }),
     ]);
   });
 

@@ -12,6 +12,7 @@ installTabEnvironment();
 const row = (name: RegExp) => screen.getByRole("button", { name });
 
 const eventData = (overrides: Record<string, unknown> = {}) => ({
+  id: "0190a000-0000-7000-8000-000000000001",
   name: "users.invited",
   organizationId: "org-1",
   actorUserId: "user-1",
@@ -158,7 +159,7 @@ describe("permissions tab", () => {
     fireEvent.click(row(/uploads\.delete-others/));
     expect(
       within(screen.getByLabelText("Details")).getByText(
-        "Not in the default roles of this permission",
+        "Decided by the default roles of this permission",
       ),
     ).toBeTruthy();
   });
@@ -174,7 +175,7 @@ describe("permissions tab", () => {
     fireEvent.click(row(/uploads\.delete-others/));
     expect(
       within(screen.getByLabelText("Szczegóły")).getByText(
-        "Poza domyślnymi rolami tego uprawnienia",
+        "Decydują domyślne role tego uprawnienia",
       ),
     ).toBeTruthy();
   });

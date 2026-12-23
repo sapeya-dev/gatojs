@@ -39,6 +39,8 @@ const BLOCKED_PATHS = [
   "/organization/create",
   "/sign-in/social",
   "/account-info",
+  "/sign-in/magic-link",
+  "/magic-link/verify",
 ];
 
 const BLOCKED_PREFIXES = ["/admin/", "/callback/", "/passkey/", "/two-factor/"];
@@ -98,12 +100,19 @@ const FLAGGED_COMMANDS = [
   "users.remove",
   "users.revoke-sessions",
   "users.send-password-reset",
+  "users.set-organization-role",
   "users.set-role",
   "users.start-impersonation",
   "users.unban",
+  "webhooks.create-endpoint",
+  "webhooks.rotate-secret",
 ];
 
 const UNFLAGGED_COMMANDS = new Map([
+  [
+    "account.update-name",
+    "fixing a misspelt name is a support task; the event and audit row name the administrator",
+  ],
   [
     "organizations.update-timezone",
     "business data of the organization, not account or access control",
@@ -111,6 +120,26 @@ const UNFLAGGED_COMMANDS = new Map([
   ["uploads.delete", "business data of the organization, not account control"],
   ["jobs.retry", "operational action on the job queue, not account control"],
   ["jobs.run-now", "operational action on the job queue, not account control"],
+  [
+    "webhooks.update-endpoint",
+    "business data of the organization; reveals no signing secret",
+  ],
+  [
+    "webhooks.set-endpoint-enabled",
+    "business data of the organization; reveals no signing secret",
+  ],
+  [
+    "webhooks.delete-endpoint",
+    "business data of the organization; reveals no signing secret",
+  ],
+  [
+    "webhooks.resend-delivery",
+    "repeats an event to an address the organization chose; reveals no signing secret",
+  ],
+  [
+    "webhooks.send-test",
+    "sends a fixed text to an address the organization chose; reveals no signing secret",
+  ],
 ]);
 
 interface FoundCommand {

@@ -5,7 +5,6 @@ import {
   summarizeThrown,
   type ThrownSummary,
 } from "@/shared/lib/devtools/safe-copy";
-import type { OrgContext } from "@/shared/lib/auth/org-context";
 import type { OperationResult } from "@/shared/types/common";
 import type { Command, CommandInput, CommandSchema } from "./define-command";
 import type { EventName } from "@/shared/lib/events/define-events";
@@ -16,6 +15,12 @@ type TracedCommand = Command<
   EventName
 >;
 
+interface TracedSession {
+  userId: string;
+  organizationId?: string;
+  serviceMode?: boolean;
+}
+
 type RecordedStep = CommandEntryData["steps"][number];
 
 export interface CommandTrace {
@@ -24,23 +29,36 @@ export interface CommandTrace {
     run: () => T | Promise<T>,
     changedBy?: (value: T) => boolean,
   ): T | Promise<T>;
-  session(context: OrgContext): void;
+  session(context: TracedSession): void;
   confirmed(): void;
   parsed(input: CommandInput): void;
   rejectedAt(step: string): void;
   thrown(error: unknown): void;
+  failedStep(): string | null;
   record(result: OperationResult<unknown>): void;
 }
 
-export const NO_COMMAND_TRACE: CommandTrace = {
-  step: (_name, run) => run(),
-  session: () => undefined,
-  confirmed: () => undefined,
-  parsed: () => undefined,
-  rejectedAt: () => undefined,
-  thrown: () => undefined,
-  record: () => undefined,
-};
+export function createFailedStepTrace(): CommandTrace {
+  let failedAt: string | null = null;
+
+  return {
+    async step(name, run) {
+      try {
+        return await run();
+      } catch (error) {
+        failedAt = name;
+        throw error;
+      }
+    },
+    session: () => undefined,
+    confirmed: () => undefined,
+    parsed: () => undefined,
+    rejectedAt: () => undefined,
+    thrown: () => undefined,
+    failedStep: () => failedAt,
+    record: () => undefined,
+  };
+}
 
 function timedStep(
   name: string,
@@ -52,7 +70,7 @@ function timedStep(
 
 export function createCommandTrace(command: TracedCommand): CommandTrace {
   const steps: RecordedStep[] = [];
-  let session: OrgContext | null = null;
+  let session: TracedSession | null = null;
   let confirmationPassed = false;
   let input: unknown = null;
   let failedAt: string | null = null;
@@ -86,6 +104,7 @@ export function createCommandTrace(command: TracedCommand): CommandTrace {
     thrown(error) {
       thrown = summarizeThrown(error);
     },
+    failedStep: () => failedAt,
     record(result) {
       devtoolsProbe.record("command", () => ({
         key: command.key,

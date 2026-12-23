@@ -91,6 +91,7 @@ import {
   resetDatabase,
 } from "@/test/integration/database";
 import { testId } from "@/test/ids";
+import { EMITTED_EVENT_ID, EMITTED_OCCURRED_AT } from "@/test/event-envelope";
 
 const IN_AN_HOUR = () => new Date(Date.now() + 60 * 60 * 1000);
 
@@ -203,7 +204,10 @@ describe("core auth events plugin on real better-auth, without audit-logs", () =
     expect(invitation.email).toBe("nowy@a.example");
     expect(received).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.invited",
+        scope: "organization",
         organizationId: world.orgA.id,
         actorUserId: world.alice.id,
         serviceMode: false,
@@ -233,7 +237,10 @@ describe("core auth events plugin on real better-auth, without audit-logs", () =
 
     expect(received).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.invitation-canceled",
+        scope: "organization",
         organizationId: world.orgA.id,
         actorUserId: world.alice.id,
         serviceMode: false,
@@ -269,7 +276,10 @@ describe("core auth events plugin on real better-auth, without audit-logs", () =
     });
     expect(received).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.invitation-accepted",
+        scope: "organization",
         organizationId: world.orgA.id,
         actorUserId: dave.id,
         serviceMode: false,
@@ -277,7 +287,10 @@ describe("core auth events plugin on real better-auth, without audit-logs", () =
         payload: { invitationId: invitation.id, userId: dave.id },
       },
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "organizations.member-added",
+        scope: "organization",
         organizationId: world.orgA.id,
         actorUserId: dave.id,
         serviceMode: false,
@@ -298,7 +311,10 @@ describe("core auth events plugin on real better-auth, without audit-logs", () =
 
     expect(received).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "organizations.member-role-changed",
+        scope: "organization",
         organizationId: world.orgA.id,
         actorUserId: world.alice.id,
         serviceMode: false,
@@ -342,7 +358,10 @@ describe("core auth events plugin on real better-auth, without audit-logs", () =
 
     expect(received).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "organizations.member-removed",
+        scope: "organization",
         organizationId: world.orgA.id,
         actorUserId: world.alice.id,
         serviceMode: false,
@@ -449,7 +468,10 @@ describe("core auth events plugin on real better-auth, without audit-logs", () =
     expect(created?.id).toBe(stored.id);
     expect(received).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "organizations.created",
+        scope: "organization",
         organizationId: stored.id,
         actorUserId: world.alice.id,
         serviceMode: false,
@@ -561,7 +583,10 @@ describe("organization role guard on real better-auth", () => {
     expect(stored.role).toBe("admin");
     expect(received).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.invited",
+        scope: "organization",
         organizationId: world.orgA.id,
         actorUserId: world.alice.id,
         serviceMode: false,
@@ -613,7 +638,10 @@ describe("leaving and deleting an organization on real better-auth", () => {
 
     expect(received).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "organizations.member-removed",
+        scope: "organization",
         organizationId: world.orgB.id,
         actorUserId: erinInA.userId,
         serviceMode: false,
@@ -646,7 +674,10 @@ describe("leaving and deleting an organization on real better-auth", () => {
 
     expect(received).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "organizations.member-removed",
+        scope: "organization",
         organizationId: world.orgA.id,
         actorUserId: frank.userId,
         serviceMode: false,
@@ -715,7 +746,10 @@ describe("deleting an organization on real better-auth", () => {
       expect(response.status).toBe(200);
       expect(received).toEqual([
         {
+          id: EMITTED_EVENT_ID,
+          occurredAt: EMITTED_OCCURRED_AT,
           name: "organizations.deleted",
+          scope: "organization",
           organizationId: world.orgA.id,
           actorUserId: world.alice.id,
           serviceMode: false,
@@ -746,7 +780,10 @@ describe("deleting an organization on real better-auth", () => {
     expect(response.status).toBe(200);
     expect(received).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "organizations.deleted",
+        scope: "organization",
         organizationId: world.orgB.id,
         actorUserId: world.alice.id,
         serviceMode: false,
@@ -806,7 +843,10 @@ describe("deleting an organization on real better-auth", () => {
     expect(response.status).toBe(200);
     expect(received).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "organizations.deleted",
+        scope: "organization",
         organizationId: world.orgA.id,
         actorUserId: world.alice.id,
         serviceMode: false,

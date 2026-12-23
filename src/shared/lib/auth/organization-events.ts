@@ -1,19 +1,19 @@
 import type {
-  EventOrigin,
   EventPayload,
+  OrganizationEventOrigin,
 } from "@/shared/lib/events/define-events";
-import type { OrgRole } from "./roles";
 
-export const ORGANIZATION_EVENT_PATHS: ReadonlySet<string> = new Set([
-  "/organization/create",
-  "/organization/invite-member",
-  "/organization/cancel-invitation",
-  "/organization/accept-invitation",
-  "/organization/update-member-role",
-  "/organization/remove-member",
-  "/organization/leave",
-  "/organization/delete",
-]);
+export const ORGANIZATION_EVENT_PATHS: ReadonlySet<string | undefined> =
+  new Set([
+    "/organization/create",
+    "/organization/invite-member",
+    "/organization/cancel-invitation",
+    "/organization/accept-invitation",
+    "/organization/update-member-role",
+    "/organization/remove-member",
+    "/organization/leave",
+    "/organization/delete",
+  ]);
 
 export interface PreviousMemberRole {
   memberId: string;
@@ -45,7 +45,7 @@ type OrganizationEventName =
 
 export type OrganizationEventEmit = {
   [N in OrganizationEventName]: {
-    origin: EventOrigin;
+    origin: OrganizationEventOrigin;
     name: N;
     payload: EventPayload<N>;
   };
@@ -87,7 +87,7 @@ function withStrings<T>(value: unknown, keys: readonly (keyof T)[]): T | null {
     : null;
 }
 
-function field(value: unknown, key: string): unknown {
+export function field(value: unknown, key: string): unknown {
   return isRecord(value) ? value[key] : undefined;
 }
 
@@ -123,16 +123,17 @@ function readOwnerUserId(members: unknown): string | null {
   return typeof ownerUserId === "string" ? ownerUserId : null;
 }
 
-// WHY: roles pass through unchecked; the bus validates the payload and a role outside
-// the organization roles fails the emit instead of being silently rewritten here.
-function unvalidatedRole(role: string): OrgRole {
-  return role as OrgRole;
+// WHY: roles pass through as stored; the bus applies each event's role rule (a declared
+// role, or any stored role of at most 64 characters) and a payload that breaks it fails
+// the emit instead of being silently rewritten here.
+function unvalidatedRole(role: string): string {
+  return role;
 }
 
 function origin(
   organizationId: string,
   actorUserId: string | null,
-): EventOrigin {
+): OrganizationEventOrigin {
   return { organizationId, actorUserId };
 }
 

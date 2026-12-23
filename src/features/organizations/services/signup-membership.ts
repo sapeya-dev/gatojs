@@ -3,7 +3,10 @@ import { IntlMessageFormat } from "intl-messageformat";
 import { defaultLocale } from "@/i18n/config";
 import { idSchema } from "@/shared/lib/ids";
 import { prisma } from "@/shared/lib/prisma";
-import { ORG_ROLES, toOrgRole, type OrgRole } from "@/shared/lib/auth/roles";
+import { withoutTenantScope } from "@/shared/lib/tenant-scope";
+import { roleCatalog } from "@/shared/lib/auth/project-roles";
+import { isDeclaredRole } from "@/shared/lib/auth/role-catalog";
+import { ORG_ROLES } from "@/shared/lib/auth/roles";
 import { joinOrganizationCommand } from "./commands/member-commands";
 import { createOrganizationWithOwnerCommand } from "./commands/organization-commands";
 
@@ -14,7 +17,7 @@ export type SignupMembership =
   | {
       action: "join";
       organizationId: string;
-      role: OrgRole;
+      role: string;
       invitationId?: string;
     }
   | { action: "create"; organizationName: string; role: "owner" };
@@ -69,22 +72,28 @@ async function resolveInvitation(
   if (!email || !parsedId.success) {
     throw invalidInvitation();
   }
-  const invitation = await prisma.invitation.findFirst({
-    where: {
-      id: parsedId.data,
-      email: { equals: email, mode: "insensitive" },
-      status: "pending",
-      expiresAt: { gt: new Date() },
-    },
-    select: { id: true, organizationId: true, role: true },
-  });
+  const invitation = await withoutTenantScope(
+    "sign-up: invitation lookup by id and email",
+    () =>
+      prisma.invitation.findFirst({
+        where: {
+          id: parsedId.data,
+          email: { equals: email, mode: "insensitive" },
+          status: "pending",
+          expiresAt: { gt: new Date() },
+        },
+        select: { id: true, organizationId: true, role: true },
+      }),
+  );
   if (!invitation) {
     throw invalidInvitation();
   }
   return {
     action: "join",
     organizationId: invitation.organizationId,
-    role: toOrgRole(invitation.role),
+    role: isDeclaredRole(roleCatalog, invitation.role)
+      ? invitation.role
+      : ORG_ROLES.MEMBER,
     invitationId: invitation.id,
   };
 }

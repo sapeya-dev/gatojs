@@ -31,9 +31,12 @@ export const AUTH_ERROR_MESSAGE_KEYS: Readonly<Record<string, string>> = {
   YOU_CANNOT_LEAVE_THE_ORGANIZATION_AS_THE_ONLY_OWNER:
     "core.auth-errors.last-owner",
   INVALID_ORGANIZATION_ROLE: "core.auth-errors.invalid-role",
+  ROLE_NOT_ASSIGNABLE: "core.auth-errors.role-not-assignable",
+  ACCOUNT_PAGE_ONLY: "core.auth-errors.account-page-only",
   SESSION_EXPIRED: "core.errors.session-expired",
   IMPERSONATION_BLOCKED: "core.errors.impersonation-blocked",
   BANNED_USER: "auth.error-suspended",
+  PASSWORD_SIGN_IN_DISABLED: "auth.error-password-sign-in-disabled",
   PASSWORD_TOO_SHORT: "auth.error-password-too-short",
   INVALID_EMAIL: "auth.error-invalid-email",
   SIGNUP_FIELD_INVALID: "auth.error-signup-field-invalid",

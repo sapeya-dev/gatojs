@@ -2,6 +2,7 @@
   "critical": [
     "src/shared/lib/auth/",
     "src/shared/lib/tenant-scope/",
+    "src/features/account/services/",
     "src/features/auth/services/",
     "src/features/organizations/services/",
     "src/features/users/services/",
@@ -27,7 +28,13 @@
     "src/shared/lib/mail/attachments.ts",
     "src/shared/lib/mail/override.ts",
     "src/shared/lib/mail/queue.ts",
-    "src/shared/lib/ids/"
+    "src/shared/lib/ids/",
+    "src/shared/lib/outbound/",
+    "src/shared/lib/signing/",
+    "src/shared/lib/external-services/",
+    "src/features/webhooks/services/",
+    "src/features/webhooks/contracts/webhook.schemas.ts",
+    "src/features/webhooks/contracts/same-events.ts"
   ],
   "allowed": [
     {
@@ -43,13 +50,6 @@
       "original": "{ createdAt: \"asc\" }",
       "replacement": "{}",
       "reason": "UI list display order; the spec does not define an order"
-    },
-    {
-      "file": "src/features/organizations/services/queries/organization-queries.ts",
-      "mutator": "ObjectLiteral",
-      "original": "{ select: { id: true, name: true, email: true } }",
-      "replacement": "{}",
-      "reason": "equivalent: the query result is only checked for null/presence, the selected fields do not affect behavior"
     },
     {
       "file": "src/features/organizations/services/queries/organization-queries.ts",

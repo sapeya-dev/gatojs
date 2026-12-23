@@ -44,6 +44,7 @@ vi.mock("@/server-registry.generated", async () => {
 });
 
 import { emitEvent, eventOrigin } from "@/shared/lib/events";
+import { EMITTED_EVENT_ID, EMITTED_OCCURRED_AT } from "@/test/event-envelope";
 
 const ORIGIN = { organizationId: "org-a", actorUserId: "u1" };
 
@@ -59,6 +60,7 @@ describe("eventOrigin", () => {
         organizationId: "org-a",
         userId: "u1",
         orgRole: "member",
+        memberRole: "member",
         userRole: "user",
         serviceMode: false,
         timezone: "UTC",
@@ -78,6 +80,7 @@ describe("eventOrigin", () => {
         organizationId: "org-a",
         userId: "u-target",
         orgRole: "member",
+        memberRole: "member",
         userRole: "user",
         serviceMode: false,
         timezone: "UTC",
@@ -97,6 +100,7 @@ describe("eventOrigin", () => {
         organizationId: "org-b",
         userId: "super-1",
         orgRole: "owner",
+        memberRole: "owner",
         userRole: "superadmin",
         serviceMode: true,
         timezone: "UTC",
@@ -121,7 +125,10 @@ describe("emitEvent", () => {
 
     expect(received).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.invited",
+        scope: "organization",
         organizationId: "org-a",
         actorUserId: "u1",
         serviceMode: false,
@@ -153,7 +160,10 @@ describe("emitEvent", () => {
 
     expect(received).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.invited",
+        scope: "organization",
         organizationId: "org-a",
         actorUserId: "u1",
         serviceMode: false,
@@ -169,6 +179,7 @@ describe("emitEvent", () => {
         organizationId: "org-b",
         userId: "super-1",
         orgRole: "owner",
+        memberRole: "owner",
         userRole: "superadmin",
         serviceMode: true,
         timezone: "UTC",
@@ -180,7 +191,10 @@ describe("emitEvent", () => {
 
     expect(received).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.invited",
+        scope: "organization",
         organizationId: "org-b",
         actorUserId: "super-1",
         serviceMode: true,
@@ -196,6 +210,7 @@ describe("emitEvent", () => {
         organizationId: "org-a",
         userId: "u-target",
         orgRole: "member",
+        memberRole: "member",
         userRole: "user",
         serviceMode: false,
         timezone: "UTC",
@@ -207,7 +222,10 @@ describe("emitEvent", () => {
 
     expect(received).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.invited",
+        scope: "organization",
         organizationId: "org-a",
         actorUserId: "u-target",
         serviceMode: false,
@@ -236,7 +254,7 @@ describe("emitEvent", () => {
 
   it("an unknown event name rejects at runtime too", async () => {
     await expect(
-      emitEvent(ORIGIN, "users.nope" as never, {} as never),
+      emitEvent(ORIGIN as never, "users.nope" as never, {} as never),
     ).rejects.toMatchObject({
       name: "EventError",
       message: "unknown event: users.nope",
@@ -268,7 +286,10 @@ describe("emitEvent", () => {
 
     expect(received).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.invited",
+        scope: "organization",
         organizationId: "org-a",
         actorUserId: "u1",
         serviceMode: false,
@@ -276,7 +297,10 @@ describe("emitEvent", () => {
         payload: { invitationId: "i1", email: "a@b.c", role: "member" },
       },
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.invited",
+        scope: "organization",
         organizationId: "org-b",
         actorUserId: null,
         serviceMode: false,

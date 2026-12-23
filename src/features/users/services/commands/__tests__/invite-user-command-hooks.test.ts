@@ -113,6 +113,7 @@ import { NoOrganizationError } from "@/shared/lib/auth/org-context";
 import { DomainError } from "@/shared/utils/error-handling";
 import usersModule from "../../../module";
 import { inviteUserCommand } from "../invite-user-command";
+import { EMITTED_EVENT_ID, EMITTED_OCCURRED_AT } from "@/test/event-envelope";
 
 const FAILURE = {
   success: false,
@@ -208,7 +209,7 @@ beforeEach(() => {
 });
 
 describe("users module declares its commands", () => {
-  it("module.ts declares the users.invite command first, then the five account commands, users.remove and users.start-impersonation", () => {
+  it("module.ts declares the users.invite command first, then the five account commands, users.remove, users.start-impersonation and users.set-organization-role", () => {
     expect(usersModule.commands).toEqual([
       "users.invite",
       "users.ban",
@@ -218,6 +219,7 @@ describe("users module declares its commands", () => {
       "users.revoke-sessions",
       "users.remove",
       "users.start-impersonation",
+      "users.set-organization-role",
     ]);
   });
 });
@@ -239,7 +241,10 @@ describe("users.invite: a before hook changes the input", () => {
     ]);
     expect(emitted).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.invited",
+        scope: "organization",
         organizationId: "org-1",
         actorUserId: "admin-1",
         serviceMode: false,
@@ -251,7 +256,10 @@ describe("users.invite: a before hook changes the input", () => {
         },
       },
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "organizations.member-added",
+        scope: "organization",
         organizationId: "org-1",
         actorUserId: "admin-1",
         serviceMode: false,
@@ -659,7 +667,10 @@ describe("users.invite: users.invited is emitted only after a successful run", (
     expect(mockPrisma.user.update).not.toHaveBeenCalled();
     expect(emitted).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.invited",
+        scope: "organization",
         organizationId: "org-1",
         actorUserId: "admin-1",
         serviceMode: false,
@@ -671,7 +682,10 @@ describe("users.invite: users.invited is emitted only after a successful run", (
         },
       },
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "organizations.member-added",
+        scope: "organization",
         organizationId: "org-1",
         actorUserId: "admin-1",
         serviceMode: false,

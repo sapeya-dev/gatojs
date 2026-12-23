@@ -73,10 +73,21 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/shared/config/project", () => ({
   project: { name: "Gato Project", slug: "gato-project" },
 }));
-vi.mock("@/server-registry.generated", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/server-registry.generated")>()),
-  moduleCommandHooks: [],
-}));
+vi.mock("@/server-registry.generated", async () => {
+  const { modules } = await import("@/modules.data.generated");
+  const { events } = await import("@/features/api-keys/events");
+  return {
+    modules,
+    gatoConfig: {},
+    auditSinks: [],
+    moduleCommandHooks: [],
+    moduleEvents: [{ module: "api-keys", value: events }],
+    moduleSubscribers: [],
+    moduleJobs: [],
+    moduleSchedules: [],
+    jobRuntimes: [],
+  };
+});
 
 import {
   createApiKeyCommand,
@@ -215,6 +226,22 @@ describe("createApiKeyCommand", () => {
     const serialized = JSON.stringify(event);
     expect(serialized).not.toContain(plaintext);
     expect(serialized).not.toContain(String(createdData().hashedKey));
+  });
+
+  it("counts and creates under the api-keys lock of the organization", async () => {
+    await createApiKeyCommand(validInput);
+
+    expect(mockPrisma.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.$executeRaw.mock.calls[0]?.[0]).toMatchObject({
+      values: ["api-keys", "org-1"],
+    });
+    const [lockedAt] = mockPrisma.$executeRaw.mock.invocationCallOrder;
+    expect(lockedAt).toBeLessThan(
+      mockPrisma.apiKey.count.mock.invocationCallOrder[0],
+    );
+    expect(lockedAt).toBeLessThan(
+      mockPrisma.apiKey.create.mock.invocationCallOrder[0],
+    );
   });
 
   it("przycina nazwę klucza", async () => {

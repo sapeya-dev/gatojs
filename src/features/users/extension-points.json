@@ -1,6 +1,6 @@
 {
   "stability": "stable",
-  "description": "Users page: user list, invitations, roles and impersonation",
+  "description": "Users page: user list, invitations, roles, impersonation. A module's auth.ts before hook runs after the impersonation check: never widen an approved request",
   "nav": {
     "users.list": {
       "stability": "stable",
@@ -26,35 +26,42 @@
   "events": {
     "users.invited": {
       "stability": "stable",
-      "description": "A user was invited to the organization by email"
+      "description": "A user was invited to the organization by email",
+      "webhook": true
     },
     "users.invitation-accepted": {
       "stability": "stable",
-      "description": "An invitation was accepted by its recipient, on the acceptance page or by signing up with it; not emitted for an admin invite"
+      "description": "An invitation was accepted by its recipient, on the acceptance page or by signing up with it; not emitted for an admin invite",
+      "webhook": true
     },
     "users.invitation-canceled": {
       "stability": "stable",
-      "description": "An invitation was canceled before it was accepted"
+      "description": "An invitation was canceled before it was accepted",
+      "webhook": true
     },
     "users.banned": {
       "stability": "stable",
-      "description": "A user account was suspended, with the reason and the expiry (null when indefinite)"
+      "description": "A user account was suspended, with the reason and the expiry (null when indefinite); user-scoped: organizationId is null; actorUserId is the admin"
     },
     "users.unbanned": {
       "stability": "stable",
-      "description": "A suspended user account was restored"
+      "description": "A suspended user account was restored; user-scoped: organizationId is null; actorUserId is the admin"
     },
     "users.password-reset-sent": {
       "stability": "stable",
-      "description": "An admin sent a password reset link to a user"
+      "description": "An admin sent a password reset link to a user; user-scoped: organizationId is null; actorUserId is the admin"
     },
     "users.sessions-revoked": {
       "stability": "stable",
-      "description": "An admin ended all sessions of a user"
+      "description": "An admin ended all sessions of a user; user-scoped: organizationId is null; actorUserId is the admin"
     },
     "users.removed": {
       "stability": "stable",
-      "description": "An admin removed a user account"
+      "description": "An admin removed a user account; user-scoped: organizationId is null; actorUserId is the admin (null when removed by the admin:remove script)"
+    },
+    "users.role-changed": {
+      "stability": "stable",
+      "description": "A user's global role changed, with the previous and the new role; user-scoped: organizationId is null; actorUserId is the admin (null for admin:create)"
     },
     "users.impersonation-started": {
       "stability": "stable",
@@ -68,7 +75,7 @@
   "commands": {
     "users.invite": {
       "stability": "stable",
-      "description": "Invite a user by email to the organization with a role"
+      "description": "Invite a user by email to the organization with a role; the name limits are checked again after module hooks"
     },
     "users.ban": {
       "stability": "stable",
@@ -97,12 +104,20 @@
     "users.start-impersonation": {
       "stability": "stable",
       "description": "Sign in as another user with a required reason; refused while already impersonating, for oneself and for targets the actor may not impersonate"
+    },
+    "users.set-organization-role": {
+      "stability": "experimental",
+      "description": "Change a member's role in the active organization; refused for owners, for owner and for roles the assignment rule does not allow"
     }
   },
   "emails": {
     "users.welcome": {
       "stability": "stable",
       "description": "Welcome email sent to a user created by an admin, with the set-password link"
+    },
+    "users.welcome-sign-in": {
+      "stability": "experimental",
+      "description": "Welcome email sent to a user created by an admin when password sign-in is off, with the link to the sign-in page"
     },
     "users.impersonation-notice": {
       "stability": "stable",

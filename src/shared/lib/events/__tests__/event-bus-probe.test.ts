@@ -16,6 +16,7 @@ import {
 import { coreEvents } from "../core-events";
 import { EventError } from "../define-events";
 import { createEventBus, type EventBus } from "../event-bus";
+import { EMITTED_EVENT_ID } from "@/test/event-envelope";
 
 const ORIGIN = { organizationId: "org-a", actorUserId: "u1" };
 
@@ -108,6 +109,7 @@ describe("event bus probe: delivery", () => {
       {
         kind: "event",
         data: {
+          id: EMITTED_EVENT_ID,
           name: "acme.renamed",
           organizationId: "org-a",
           actorUserId: "u1",
@@ -176,7 +178,7 @@ describe("event bus probe: delivery", () => {
 
     await expect(
       bus.emit(ORIGIN, "acme.renamed", { id: "1" }),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ afterCommit: expect.any(Function) });
 
     expect(ran).toEqual(["acme.zeta"]);
     expect(eventEntries()).toHaveLength(1);
@@ -256,7 +258,7 @@ describe("event bus probe: delivery", () => {
 
     await expect(
       bus.emit(ORIGIN, "acme.renamed", { id: "1" }),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ afterCommit: expect.any(Function) });
 
     expect(eventEntries()[0].data.subscribers).toEqual([
       {
@@ -413,7 +415,7 @@ describe("event bus probe: durations from a non-zero clock", () => {
 
     await expect(
       bus.emit(ORIGIN, "acme.renamed", { id: "1" }),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ afterCommit: expect.any(Function) });
 
     expect(eventEntries()[0].data.subscribers).toEqual([
       {
@@ -440,6 +442,7 @@ describe("event bus probe: rejected emits", () => {
     expect((failure as Error).message).toBe("unknown event: nope");
     expect(eventEntries()).toHaveLength(1);
     expect(eventEntries()[0].data).toMatchObject({
+      id: null,
       name: "nope",
       organizationId: "org-a",
       actorUserId: "u1",
@@ -467,6 +470,7 @@ describe("event bus probe: rejected emits", () => {
     expect(run).not.toHaveBeenCalled();
     expect(eventEntries()).toHaveLength(1);
     expect(eventEntries()[0].data).toMatchObject({
+      id: null,
       name: "acme.renamed",
       rejected: "invalid-payload",
       subscribers: [],
@@ -493,7 +497,9 @@ describe("event bus probe: rejected emits", () => {
     ]);
     installCapturingSink();
 
-    await expect(bus.emit(ORIGIN, "acme.loop", {})).resolves.toBeUndefined();
+    await expect(bus.emit(ORIGIN, "acme.loop", {})).resolves.toEqual({
+      afterCommit: expect.any(Function),
+    });
 
     expect(runs).toBe(8);
     const entries = eventEntries();
@@ -542,7 +548,7 @@ describe("event bus probe: a failing sink", () => {
 
     await expect(
       bus.emit(ORIGIN, "acme.renamed", { id: "1" }),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ afterCommit: expect.any(Function) });
     await bus.emit(ORIGIN, "acme.renamed", { id: "2" });
 
     expect(ran).toEqual(["acme.notify", "acme.notify"]);
@@ -625,7 +631,7 @@ describe("event bus probe: review findings", () => {
 
     await expect(
       bus.emit(ORIGIN, "acme.renamed", { id: "1" }),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ afterCommit: expect.any(Function) });
 
     expect(ran).toEqual(["acme.b-second"]);
     expect(eventEntries()).toHaveLength(1);
@@ -672,7 +678,7 @@ describe("event bus probe: review findings", () => {
 
     await expect(
       bus.emit(ORIGIN, "acme.renamed", { id: "1" }),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ afterCommit: expect.any(Function) });
 
     expect(ran).toEqual(["acme.b-second"]);
   });

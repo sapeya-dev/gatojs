@@ -281,13 +281,15 @@ describe("readCurrentState", () => {
     expect(state.strykerBreak).toBe(75);
     expect(
       Object.values(state.allowedPerFile).reduce((sum, n) => sum + n, 0),
-    ).toBe(57);
+    ).toBe(56);
     expect(Object.keys(state.allowedPerFile)).toHaveLength(25);
   });
 
   it("reads the critical prefixes including the ratchet directory", () => {
     const state = readCurrentState(".");
-    expect(state.critical).toHaveLength(28);
+    expect(state.critical).toHaveLength(35);
+    expect(state.critical).toContain("src/shared/lib/outbound/");
+    expect(state.critical).toContain("src/shared/lib/external-services/");
     expect(state.critical).toContain("src/features/storage/services/");
     expect(state.critical).toContain("src/features/uploads/services/");
     expect(state.critical).toContain("src/shared/lib/auth/");
@@ -299,6 +301,14 @@ describe("readCurrentState", () => {
     expect(state.critical).toContain("src/shared/lib/mail/queue.ts");
     expect(state.critical).toContain("src/shared/lib/logger.ts");
     expect(state.critical).toContain("src/shared/lib/ids/");
+    expect(state.critical).toContain("src/shared/lib/signing/");
+    expect(state.critical).toContain("src/features/webhooks/services/");
+    expect(state.critical).toContain(
+      "src/features/webhooks/contracts/webhook.schemas.ts",
+    );
+    expect(state.critical).toContain(
+      "src/features/webhooks/contracts/same-events.ts",
+    );
   });
 
   it("reads the legacy allowlist paths", () => {
@@ -329,7 +339,7 @@ describe("ratchet floor of the repository", () => {
     expect(parsed.critical).toContain("scripts/gato/ratchet/");
     expect(
       Object.values(parsed.allowedPerFile).reduce((sum, n) => sum + n, 0),
-    ).toBe(57);
+    ).toBe(56);
     expect(Object.keys(parsed.allowedPerFile)).toHaveLength(25);
     expect(parsed.legacyAllowlist).toHaveLength(48);
   });

@@ -1,10 +1,9 @@
 import { prisma } from "@/shared/lib/prisma";
-import type { OrgRole } from "@/shared/lib/auth/roles";
 
 export async function joinOrganizationCommand(input: {
   userId: string;
   organizationId: string;
-  role: OrgRole;
+  role: string;
   invitationId?: string;
 }): Promise<{ memberId: string }> {
   const addMember = prisma.member.create({
@@ -21,7 +20,7 @@ export async function joinOrganizationCommand(input: {
   const [member] = await prisma.$transaction([
     addMember,
     prisma.invitation.update({
-      where: { id: input.invitationId },
+      where: { id: input.invitationId, organizationId: input.organizationId },
       data: { status: "accepted" },
     }),
   ]);

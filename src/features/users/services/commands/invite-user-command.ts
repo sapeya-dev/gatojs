@@ -3,13 +3,24 @@
 import { randomBytes } from "node:crypto";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { env } from "@/env";
+import type { Locale } from "@/i18n/config";
+import { passwordEnabled } from "@/shared/lib/app/password-enabled";
+import { signInPageUrl } from "@/shared/lib/auth/magic-link-url";
 import { prisma } from "@/shared/lib/prisma";
 import { logger } from "@/shared/lib/logger";
 import { withInviteSignup } from "@/shared/lib/auth/invite-signup-scope";
 import { createWelcomeSetPasswordUrl } from "@/shared/lib/auth/welcome-set-password";
 import { getLocale } from "next-intl/server";
-import { resolveMailLocale, sendEmail } from "@/shared/lib/mail";
-import { welcomeSetPasswordEmail } from "@/shared/lib/mail/emails";
+import {
+  resolveMailLocale,
+  sendEmail,
+  type SendEmailResult,
+} from "@/shared/lib/mail";
+import {
+  welcomeSetPasswordEmail,
+  welcomeSignInEmail,
+} from "@/shared/lib/mail/emails";
 import { failure } from "@/shared/lib/commands/command-errors";
 import { defineCommand } from "@/shared/lib/commands/define-command";
 import { runCommand } from "@/shared/lib/commands/run-command";
@@ -22,6 +33,8 @@ type RequestHeaders = Awaited<ReturnType<typeof headers>>;
 type InviteUserResult = OperationResult<{ userId: string }> & {
   warning?: "mail-failed";
 };
+
+type WelcomeRecipient = { name: string; email: string; userId: string };
 
 const INVITATION_TTL_MS = 48 * 60 * 60 * 1000;
 
@@ -61,7 +74,12 @@ const inviteUser = defineCommand({
 
     const requestHeaders = await headers();
     const { userId, memberId } = await registerInvitedUser(
-      { name, email, invitationId: invitation.id },
+      {
+        name,
+        email,
+        invitationId: invitation.id,
+        organizationId: context.organizationId,
+      },
       requestHeaders,
     );
     emit("users.invited", { invitationId: invitation.id, email, role });
@@ -86,7 +104,12 @@ export async function inviteUserCommand(
 }
 
 async function registerInvitedUser(
-  data: { name: string; email: string; invitationId: string },
+  data: {
+    name: string;
+    email: string;
+    invitationId: string;
+    organizationId: string;
+  },
   requestHeaders: RequestHeaders,
 ): Promise<{ userId: string; memberId: string | null }> {
   const { auth } = await import("@/shared/lib/auth");
@@ -103,14 +126,19 @@ async function registerInvitedUser(
     );
     return { userId: result.user.id, memberId };
   } catch (error) {
-    await discardInvitation(data.invitationId);
+    await discardInvitation(data.invitationId, data.organizationId);
     throw error;
   }
 }
 
-async function discardInvitation(invitationId: string): Promise<void> {
+async function discardInvitation(
+  invitationId: string,
+  organizationId: string,
+): Promise<void> {
   try {
-    await prisma.invitation.delete({ where: { id: invitationId } });
+    await prisma.invitation.delete({
+      where: { id: invitationId, organizationId },
+    });
   } catch (error) {
     logger.error("[USERS] Failed to discard invitation", {
       err: error,
@@ -118,21 +146,39 @@ async function discardInvitation(invitationId: string): Promise<void> {
   }
 }
 
-async function sendWelcomeEmailBestEffort(recipient: {
-  name: string;
-  email: string;
-  userId: string;
-}): Promise<boolean> {
-  try {
-    const resetUrl = await createWelcomeSetPasswordUrl(recipient.userId);
-    const delivery = await sendEmail({
-      template: welcomeSetPasswordEmail,
-      to: recipient.email,
-      props: { name: recipient.name, resetUrl },
-      locale: resolveMailLocale(await getLocale()),
+async function sendWelcomeEmail(
+  { name, email, userId }: WelcomeRecipient,
+  locale: Locale,
+): Promise<SendEmailResult> {
+  if (!passwordEnabled()) {
+    return sendEmail({
+      template: welcomeSignInEmail,
+      to: email,
+      props: {
+        name,
+        signInUrl: signInPageUrl({ appUrl: env.APP_URL, locale, email }),
+      },
+      locale,
     });
+  }
+  return sendEmail({
+    template: welcomeSetPasswordEmail,
+    to: email,
+    props: { name, resetUrl: await createWelcomeSetPasswordUrl(userId) },
+    locale,
+  });
+}
+
+async function sendWelcomeEmailBestEffort(
+  recipient: WelcomeRecipient,
+): Promise<boolean> {
+  try {
+    const delivery = await sendWelcomeEmail(
+      recipient,
+      resolveMailLocale(await getLocale()),
+    );
     if (!delivery.ok) {
-      logger.error("[USERS] Welcome set-password email not delivered", {
+      logger.error("[USERS] Welcome email not delivered", {
         userId: recipient.userId,
         err: delivery.code,
       });
@@ -140,7 +186,7 @@ async function sendWelcomeEmailBestEffort(recipient: {
     }
     return true;
   } catch (error) {
-    logger.error("[USERS] Failed to send set-password email", {
+    logger.error("[USERS] Failed to send welcome email", {
       userId: recipient.userId,
       err: error,
     });

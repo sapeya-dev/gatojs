@@ -81,6 +81,7 @@ import {
   createUser,
   resetDatabase,
 } from "@/test/integration/database";
+import { EMITTED_EVENT_ID, EMITTED_OCCURRED_AT } from "@/test/event-envelope";
 
 // WHY: the mock factory must not import the subscribers (ADR-61: emit-event.ts would bind to the
 // original registry); the bus reads this list on the first emit, after this line ran.
@@ -329,7 +330,8 @@ describe.skipIf(!hasAuditLogs)(
         select: { id: true },
       });
       const invited = recordedEvents.filter(
-        (event) => event.action === "member.invited",
+        (event): event is Extract<AuditEvent, { organizationId: string }> =>
+          event.action === "member.invited",
       );
       expect(invited).toHaveLength(2);
       expect(invited.map((event) => event.entityId)).toEqual([
@@ -392,7 +394,10 @@ describe("inviteUserCommand on real better-auth: domain events", () => {
     ]);
     expect(domainEvents).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.invited",
+        scope: "organization",
         organizationId: world.orgA.id,
         actorUserId: world.admin.id,
         serviceMode: false,
@@ -404,7 +409,10 @@ describe("inviteUserCommand on real better-auth: domain events", () => {
         },
       },
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "organizations.member-added",
+        scope: "organization",
         organizationId: world.orgA.id,
         actorUserId: world.admin.id,
         serviceMode: false,
@@ -492,7 +500,10 @@ describe("inviteUserCommand on real better-auth: domain events", () => {
       serviceMode: true,
     });
     expect(domainEvents[1]).toEqual({
+      id: EMITTED_EVENT_ID,
+      occurredAt: EMITTED_OCCURRED_AT,
       name: "organizations.member-added",
+      scope: "organization",
       organizationId: world.orgA.id,
       actorUserId: world.superadmin.id,
       serviceMode: true,
@@ -534,7 +545,10 @@ describe("inviteUserCommand on real better-auth: domain events", () => {
     });
     expect(domainEvents).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "auth.signed-up",
+        scope: "organization",
         organizationId: world.orgA.id,
         actorUserId: newUser.id,
         serviceMode: false,
@@ -542,7 +556,10 @@ describe("inviteUserCommand on real better-auth: domain events", () => {
         payload: { userId: newUser.id, email: "gosc@a.example" },
       },
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.invitation-accepted",
+        scope: "organization",
         organizationId: world.orgA.id,
         actorUserId: newUser.id,
         serviceMode: false,
@@ -550,7 +567,10 @@ describe("inviteUserCommand on real better-auth: domain events", () => {
         payload: { invitationId: invitation.id, userId: newUser.id },
       },
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "organizations.member-added",
+        scope: "organization",
         organizationId: world.orgA.id,
         actorUserId: newUser.id,
         serviceMode: false,

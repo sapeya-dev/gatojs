@@ -127,6 +127,7 @@ import {
   translationCalls,
   translationState,
 } from "./users-translations-double";
+import { EMITTED_EVENT_ID, EMITTED_OCCURRED_AT } from "@/test/event-envelope";
 
 const RESET_URL =
   "http://localhost:3000/api/auth/reset-password/tok123?callbackURL=%2Freset-password";
@@ -180,6 +181,10 @@ beforeEach(() => {
   signIn(SESSION_OF.admin, ADMIN_CONTEXT);
   mockPrisma.user.findUnique.mockResolvedValue(TARGET);
   mockPrisma.session.deleteMany.mockResolvedValue({ count: 2 });
+  mockPrisma.$transaction.mockImplementation(
+    async (work: (tx: unknown) => Promise<unknown>) =>
+      work({ session: mockPrisma.session }),
+  );
   mockCreateUrl.mockResolvedValue(RESET_URL);
   mockSendMail.mockResolvedValue({ ok: true, queued: false, id: null });
 });
@@ -207,8 +212,11 @@ describe("users.send-password-reset: success", () => {
     ]);
     expect(emitted).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.password-reset-sent",
-        organizationId: testId("org-1"),
+        scope: "user",
+        organizationId: null,
         actorUserId: testId("a1"),
         serviceMode: false,
         impersonatedBy: null,
@@ -418,8 +426,11 @@ describe("users.revoke-sessions: success", () => {
     ]);
     expect(emitted).toEqual([
       {
+        id: EMITTED_EVENT_ID,
+        occurredAt: EMITTED_OCCURRED_AT,
         name: "users.sessions-revoked",
-        organizationId: testId("org-1"),
+        scope: "user",
+        organizationId: null,
         actorUserId: testId("a1"),
         serviceMode: false,
         impersonatedBy: null,
@@ -727,7 +738,7 @@ describe.each(COMMANDS)("$name: shared refusals", (command) => {
       },
     );
 
-    it("a confirmation for the active organization succeeds and the event origin is service mode", async () => {
+    it("a confirmation for the active organization succeeds and the event carries neither the organization nor the service mode", async () => {
       const result = await command.run(input, {
         serviceModeConfirmed: true,
         organizationId: ORG_ID,
@@ -737,9 +748,9 @@ describe.each(COMMANDS)("$name: shared refusals", (command) => {
       expect(emitted).toEqual([
         expect.objectContaining({
           name: command.eventName,
-          organizationId: testId("org-1"),
+          organizationId: null,
           actorUserId: testId("s1"),
-          serviceMode: true,
+          serviceMode: false,
         }),
       ]);
     });
