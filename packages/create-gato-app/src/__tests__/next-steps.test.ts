@@ -78,7 +78,7 @@ describe("shellQuote", () => {
     expect(shellQuote(value, "win32")).toBe(expected);
   });
 
-test.prop(
+      test.prop(
     [fc.string({ maxLength: 20 }).filter((value) => !value.includes("\u0000"))],
     { numRuns: 40 },
   )(
@@ -87,15 +87,12 @@ test.prop(
       const quoted = shellQuote(value, "win32");
       if (!quoted.startsWith("'")) {
         expect(quoted).toBe(value);
-        expect(quoted).toMatch(/^[A-Za-z0-9_./\@+=:-]+$/);
+        expect(quoted).toMatch(/^[A-Za-z0-9_./\\@+=:-]+$/);
         return;
       }
       expect(quoted.endsWith("'")).toBe(true);
       const inner = quoted.slice(1, -1);
-      const undoubled = inner.replace(
-        /(['\u2018\u2019\u201a\u201b])\1/g,
-        "",
-      );
+      const undoubled = inner.replace(/(['\u2018\u2019\u201a\u201b])\1/g, "");
       expect(undoubled).not.toMatch(/['\u2018\u2019\u201a\u201b]/);
       expect(inner.replace(/(['\u2018\u2019\u201a\u201b])\1/g, "$1")).toBe(
         value,
